@@ -8,7 +8,7 @@ distributed through `blood guide` and the
 [TextMate grammar](https://github.com/anomalyco/blood/tree/dev/editors/textmate)
 used to highlight Blood code. The guide and API reference use the original
 [SVG and PNG favicons](https://github.com/anomalyco/blood/tree/v0.0.25/site/public)
-from Blood v0.0.25.
+from Blood v0.0.25. The shared link preview uses the same SVG logo.
 
 The [documentation and favicon](https://github.com/anomalyco/blood/blob/v0.0.25/LICENSE) and
 [grammar](https://github.com/anomalyco/blood/blob/dev/editors/textmate/LICENSE)

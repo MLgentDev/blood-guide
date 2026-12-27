@@ -124,6 +124,11 @@ API descriptions use the first paragraph of the declaration comment when
 available and the public member count otherwise. If the site moves, update
 the public URL in `scripts/metadata.ts` and `scripts/check.ts`.
 
+Open Graph and X cards use each page’s title and description with a shared
+[preview image](theme/preview.png). To refresh the image, run `just generate`
+for the fonts, then capture [the layout](theme/preview.html) in Chromium at
+1200 × 630 pixels with a device scale factor of 1. Save it as `theme/preview.png`.
+
 ## License
 
 The Blood Guide generator and custom styles are distributed under the

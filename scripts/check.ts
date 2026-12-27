@@ -84,6 +84,13 @@ try {
         return [...doc.querySelectorAll("urlset > url > loc")].map(loc => loc.textContent);
     }, await Bun.file("book/sitemap.xml").text());
     assert.deepEqual(sitemap.sort(), [...expectedUrls].sort(), "Unexpected sitemap URLs");
+    const dimensions = await page.evaluate(async url => {
+        const image = new Image();
+        image.src = url;
+        await image.decode();
+        return [image.naturalWidth, image.naturalHeight];
+    }, base + "preview.png");
+    assert.deepEqual(dimensions, [1200, 630]);
     assert.deepEqual(await page.locator(".chapter .part-title").allTextContents(),
         ["Language Guide"]);
     assert(await page.locator('.site-header a[href="https://github.com/MLgentDev/blood-guide"]').isVisible(), "Missing repository icon");
@@ -166,6 +173,17 @@ try {
             assert(description?.trim(), `Empty description in ${id}`);
             const topic = topics.find((t: { id: string }) => t.id === (id === "index" ? chapters[0] : id));
             if (topic) assert.equal(description, topic.summary || topic.title);
+            const preview = await page.locator('head meta[property^="og:"], head meta[name^="twitter:"]').evaluateAll(nodes =>
+                Object.fromEntries(nodes.map(el => [el.getAttribute("property") ?? el.getAttribute("name"), el.getAttribute("content")])));
+            assert.equal(preview["og:url"], canonical(id));
+            assert.equal(preview["twitter:card"], "summary_large_image");
+            assert(preview["og:title"] && (await page.title()).includes(preview["og:title"]), `Unexpected preview title in ${id}`);
+            assert.equal(preview["twitter:title"], preview["og:title"]);
+            for (const prefix of ["og", "twitter"]) {
+                assert.equal(preview[prefix + ":description"], description);
+                assert.equal(preview[prefix + ":image"], publicBase + "preview.png");
+                assert(preview[prefix + ":image:alt"]?.trim());
+            }
         }
         if (["index", "api/index", "api/std/vec"].includes(id)) {
             const icons = await page.locator('link[rel~="icon"]').evaluateAll(nodes =>
