@@ -3,7 +3,14 @@ import type { sourceIndex } from "./source";
 import type { CodeLink } from "./shiki";
 
 const signatureKinds = new Set(["const", "struct", "enum", "refined", "trait", "service", "layer", "bundle"]);
-const identifier = /\b[A-Za-z_]\w*(?:\.\w+)*/g;
+// Generic slices have no concrete element to link. In [u8] link u8 itself.
+const identifier = /\[[A-Z]\]|\b[A-Za-z_]\w*(?:\.\w+)*/g;
+const inlineIdentifier = new RegExp(/\[\[([\w.]+)\]\]/.source + "|" + identifier.source, "g");
+const modules = new Map<string, string>([
+    ...["bool", "u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64", "f16", "f32", "f64", "buf", "simd"]
+        .map(name => [name, "std." + name] as const),
+    ["str", "std.text"], ["[T]", "std.slice"],
+]);
 
 function example(block: string, highlight: (code: string) => string) {
     const match = /^<pre><code( class="language-blood")?>(.+)<\/code><\/pre>$/s.exec(block);
@@ -44,6 +51,17 @@ export function crosslinks(sections: Map<string, Section>, source: Awaited<Retur
     // Fields can share a qualified name with a method. Keep existing method links.
     for (const [name, path] of fieldPaths) if (!paths.has(name)) register(name, path);
 
+    const primitives = new Map([...modules].filter(([, name]) => sections.has(name)));
+    function primitive(word: string, text: string, offset: number) {
+        const title = primitives.get(word.startsWith("[") ? "[T]" : word);
+        if (!title || text[offset - 1] === "." || text[offset - 1] === "#") return;
+        const after = text.slice(offset + word.length);
+        if (/^\s*[:(]/.test(after)) return;
+        // buf is also a common parameter name. Markdown escapes angle brackets.
+        if ((word === "buf" || word === "simd") && !/^\s*(?:<|&lt;)/.test(after)) return;
+        return { title, href: "../" + paths.get(title) };
+    }
+
     // The exported path and source namespace may differ (e.g. std.rt functions in std.sync).
     // Avoid a global short-name lookup: e.g. several modules define Options.
     function resolve(entry: Pick<Entry, "name">, word: string, signatureOnly: boolean) {
@@ -71,8 +89,8 @@ export function crosslinks(sections: Map<string, Section>, source: Awaited<Retur
         const links: CodeLink[] = [];
         for (const match of entry.sig.matchAll(identifier)) {
             const word = match[0];
-            if (!/[A-Z]/.test(word) || word.length === 1) continue;
-            const target = resolve(entry, word, true);
+            const target = primitive(word, entry.sig, match.index) ??
+                (/[A-Z]/.test(word) && word.length > 1 ? resolve(entry, word, true) : undefined);
             if (target) links.push({ ...target, start: match.index, end: match.index + word.length });
         }
         return links;
@@ -87,18 +105,19 @@ export function crosslinks(sections: Map<string, Section>, source: Awaited<Retur
                 }
                 if (!code && !wiki) return original;
                 // Keep prose and ordinary parameter names untouched.
-                const link = (word: string, explicit: boolean) => {
-                    const target = resolve(entry, word, !explicit && !word.includes("."));
+                const link = (word: string, explicit: boolean, offset = 0) => {
+                    const target = primitive(word, code ?? word, offset) ??
+                        resolve(entry, word, !explicit && !word.includes("."));
                     if (!target) return word;
                     return `<a href="${target.href}" title="${target.title}">${word}</a>`;
                 };
                 if (wiki) return `<code>${link(wiki, true)}</code>`;
-                const text = code.replace(/\[\[([\w.]+)\]\]|\b[A-Za-z_]\w*(?:\.\w+)*/g,
-                    (word: string, symbol: string) => symbol ? link(symbol, true) : link(word, false));
+                const text = code.replace(inlineIdentifier,
+                    (word: string, symbol: string, offset: number) => symbol ? link(symbol, true) : link(word, false, offset));
                 return `<code>${text}</code>`;
             });
     }
-    return { paths, fieldPaths, signature, documentation };
+    return { paths, fieldPaths, primitives, signature, documentation };
 }
 
 export type Usage = { parameters: Set<string>; returns: Set<string> };

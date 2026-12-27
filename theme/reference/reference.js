@@ -47,12 +47,13 @@ function showResults(open) {
 
 function matches(query) {
     const lower = query.toLowerCase();
+    const preferred = primitiveModules.get(lower);
     const found = [];
     for (const [name, path, kind] of symbols) {
         const key = name.toLowerCase();
-        if (!key.includes(lower)) continue;
+        if (name !== preferred && !key.includes(lower)) continue;
         // A dot starts a new name, so Vec.push matches std.Vec.push exactly.
-        const rank = key === lower ? 0 : key.endsWith("." + lower) ? 1
+        const rank = name === preferred ? -1 : key === lower ? 0 : key.endsWith("." + lower) ? 1
             : key.startsWith(lower) || key.includes("." + lower) ? 2 : 3;
         found.push({ name, path, kind, rank, sameCase: name.includes(query) });
     }

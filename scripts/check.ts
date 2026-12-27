@@ -51,8 +51,14 @@ assert(usages.get("std.Vec")?.parameters.has("std.arena.Arena.from_vec"));
 assert(!usages.get("std.Vec")?.parameters.has("cli.help"));
 assert(!usages.get("std.Vec")?.parameters.has("std.Vec.push"));
 assert.deepEqual(probe("external.example", "Shared<Mutex<Atomic<u64>>>"), [
-    "std.sync.Shared", "std.sync.Mutex", "std.sync.Atomic",
+    "std.sync.Shared", "std.sync.Mutex", "std.sync.Atomic", "std.u64",
 ]);
+assert.deepEqual(probe("external.example", "fn read(buf: buf<u8>, s: str, xs: [T]) -> Option<bool>"),
+    ["std.buf", "std.u8", "std.text", "std.slice", "std.Option", "std.bool"]);
+assert.deepEqual(probe("external.example", "fn Writer.str(buf: [u8], r#bool: i32) -> simd<f32, 4>"),
+    ["std.u8", "std.i32", "std.simd", "std.f32"]);
+const inlineTypes = resolver.documentation({ name: "std.example", doc: "Use `buf<u8>` for `str`, not `buf`." });
+assert.deepEqual([...inlineTypes.matchAll(/title="([^"]+)"/g)].map(m => m[1]), ["std.buf", "std.u8", "std.text"]);
 assert.deepEqual(probe("std.arena.example", "Arena<Id, T>"), ["std.arena.Arena"]);
 assert.deepEqual(probe("external.example", "Options"), []);
 assert.deepEqual(probe("std.NonMaxU16", "std.u16.MAX"), ["std.u16.MAX"]);
@@ -355,6 +361,11 @@ try {
     await apiSearch.fill("std.Vec.psuh");
     assert.equal(await options.count(), 0);
     assert.equal(await page.locator("#results").textContent(), "No matching symbols");
+    for (const [query, module] of resolver.primitives) {
+        await apiSearch.fill(query);
+        assert.equal(await firstName.textContent(), module);
+        assert.equal(await options.first().getAttribute("href"), base + "api/" + sections.get(module)!.path);
+    }
     for (const name of ["std.log", "std.Log"]) {
         await apiSearch.fill(name);
         assert.equal(await firstName.textContent(), name);
@@ -434,6 +445,8 @@ try {
     await apiSearch.fill("ListenOptions.v6_only");
     await apiSearch.press("Enter");
     await page.waitForURL(base + "api/std/sys.html#ListenOptions.field.v6_only");
+    assert.equal(await page.locator(':target .symbol-heading a[title="std.bool"]').getAttribute("href"), "../std/bool.html");
+    assert.equal(await page.locator('[id="ListenOptions.field.backlog"] a[title="std.i32"]').textContent(), "i32");
     await page.locator(':target .symbol-heading a[title="std.Option"]').click();
     await page.waitForURL(base + "api/std/option.html");
     for (const [module, id] of [["index", "Json"], ["text", "next_field"], ["sys.thread", "spawn"]]) {

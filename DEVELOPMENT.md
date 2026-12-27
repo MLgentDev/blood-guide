@@ -60,7 +60,12 @@ in both groups but counts once in the total. References inside generic types
 count. Uses confined to function bodies, constraints or effects are excluded.
 
 Type references in signatures and symbol references in comments link to the
-generated API pages. The first build downloads the matching GitHub release
+generated API pages. Built-in types link to their standard library modules.
+For example, `str` links to `std.text` and `[T]` links to `std.slice`.
+In a concrete slice such as `[u8]`, the element links to `std.u8`. Search
+prioritizes the corresponding module for an exact built-in type query.
+
+The first build downloads the matching GitHub release
 source archive and caches the standard library in `.cache/blood/<version>/std.json`.
 Source links jump to the declaration when it can be located unambiguously.
 Generated implementations and builds without source files link to the file.
