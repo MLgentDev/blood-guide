@@ -2,3 +2,14 @@ main pre code {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
 }
+
+/* Keep short expressions together and wrap only when wider than the column. */
+.content main :is(p, li, dd) code:not(pre > code) {
+    display: inline-block;
+    width: max-content;
+    max-width: 100%;
+    box-sizing: border-box;
+    overflow: visible;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}

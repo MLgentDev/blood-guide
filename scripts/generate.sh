@@ -44,6 +44,7 @@ topics=$(blood guide list --json | jq -er '
     if (.id | test("^[a-zA-Z0-9_-]+$")) and .id != "SUMMARY"
     then [.id, .title] | @tsv
     else error("Invalid topic ID: \(.id)") end')
+topic_ids=$(cut -f1 <<< "$topics" | paste -sd '|')
 printf '# Summary\n\n' > "$stage/SUMMARY.md"
 while IFS=$'\t' read -r id title; do
     body=$(blood guide "$id" --json | jq -er '.text | strings | select(length > 0)')
@@ -53,7 +54,7 @@ while IFS=$'\t' read -r id title; do
         jq -L scripts -Rrs --arg title "$title" -f scripts/std.jq <<< "$body"
     else
         format_plain_text "$title" <<< "$body"
-    fi > "$stage/$id.md"
+    fi | jq -Rnr --arg ids "$topic_ids" -f scripts/links.jq > "$stage/$id.md"
     printf -- '- [%s](%s.md)\n' "$title" "$id" >> "$stage/SUMMARY.md"
 done <<< "$topics"
 
