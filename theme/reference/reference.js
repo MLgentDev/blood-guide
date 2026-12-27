@@ -11,7 +11,7 @@ function setMenu(open) {
 function updateMenu() { setMenu(!narrow.matches); }
 toggle.onclick = () => {
     setMenu(!menu.open);
-    if (menu.open && narrow.matches) window.scrollTo(0, 0);
+    if (menu.open) revealCurrent();
 };
 printPage.onclick = () => window.print();
 narrow.addEventListener("change", updateMenu);
@@ -123,18 +123,81 @@ document.addEventListener("click", event => {
     if (event.target !== input && !search.contains(event.target)) showResults(false);
 });
 
-function markLocation() {
-    menu.querySelector("[aria-current]")?.removeAttribute("aria-current");
-    const link = [...menu.querySelectorAll("a")].find(a => a.hash && a.hash === location.hash);
-    if (!link) return;
-    link.setAttribute("aria-current", "location");
-    if (!narrow.matches) {
-        const sidebar = menu.parentElement;
-        sidebar.scrollTop += link.getBoundingClientRect().top - sidebar.getBoundingClientRect().top - sidebar.clientHeight / 2;
+// Save explicit choices only. Following a deep link temporarily opens its group.
+const storageKey = "blood-guide:collapsed:" + location.pathname;
+const collapsed = new Set();
+try {
+    const saved = JSON.parse(localStorage.getItem(storageKey) || "[]");
+    if (Array.isArray(saved)) for (const key of saved) collapsed.add(key);
+} catch {}
+const targets = new Map();
+for (const group of menu.querySelectorAll("details[data-group]")) {
+    const key = group.dataset.group;
+    const summary = group.querySelector("summary");
+    group.open = !collapsed.has(key);
+    summary.addEventListener("click", () => {
+        // The native details toggle runs after the click event.
+        if (group.open) collapsed.add(key);
+        else collapsed.delete(key);
+        try {
+            if (collapsed.size) localStorage.setItem(storageKey, JSON.stringify([...collapsed]));
+            else localStorage.removeItem(storageKey);
+        } catch {}
+    });
+    targets.set("group-" + key, summary);
+    for (const link of group.querySelectorAll('a[href^="#"]')) targets.set(link.hash.slice(1), link);
+}
+
+const sidebar = menu.parentElement;
+const headings = [...document.querySelectorAll("main h2[id], main article[id]")];
+let current;
+function revealCurrent() {
+    if (!current || !menu.open) return;
+    const bounds = sidebar.getBoundingClientRect();
+    const item = current.getBoundingClientRect();
+    if (item.top < bounds.top || item.bottom > bounds.bottom) {
+        sidebar.scrollTop += item.top - bounds.top - bounds.height / 2;
     }
 }
-window.addEventListener("hashchange", markLocation);
-markLocation();
+function markLocation(id, explicit = false) {
+    const next = targets.get(id);
+    if (!explicit && current === next) return;
+    const previousGroup = current?.closest("details");
+    current?.removeAttribute("aria-current");
+    current = next;
+    if (!current) return;
+    const group = current.closest("details");
+    if (explicit || group !== previousGroup) group.open = true;
+    current.setAttribute("aria-current", "location");
+    if (group.open) revealCurrent();
+}
+
+// Find the last heading above the reading position in logarithmic time,
+// including on modules with thousands of entries.
+function trackScroll() {
+    const limit = toggle.closest("header").getBoundingClientRect().bottom + 24;
+    let low = 0, high = headings.length;
+    while (low < high) {
+        const mid = (low + high) >>> 1;
+        if (headings[mid].getBoundingClientRect().top <= limit) low = mid + 1;
+        else high = mid;
+    }
+    markLocation(headings[low - 1]?.id);
+}
+if (headings.length) {
+    window.addEventListener("scroll", trackScroll, { passive: true });
+    window.addEventListener("hashchange", () => markLocation(location.hash.slice(1), true));
+    window.addEventListener("load", () => {
+        if (location.hash) markLocation(location.hash.slice(1), true);
+        else trackScroll();
+    });
+}
+document.addEventListener("keydown", event => {
+    if (event.key === "Escape" && narrow.matches && menu.open) {
+        setMenu(false);
+        toggle.focus();
+    }
+});
 
 // Older pages used flattened mdBook IDs or nested names such as #Builder.byte.
 const section = document.body.dataset.section;

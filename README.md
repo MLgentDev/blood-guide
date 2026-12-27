@@ -54,6 +54,10 @@ then press Enter to open it or Escape to dismiss the list. Try `Vec.push` or
 `split`. Exact names rank above prefixes and substrings. The Guide link returns to
 mdBook, where search and the print view cover the guide chapters.
 
+The sidebar highlights the current symbol as you scroll. Collapsed categories
+are saved per reference page in your browser’s local storage. Direct links
+open the relevant category without changing that preference.
+
 Both sections remember the selected theme. Use the sun for Light, the monitor
 for Auto (follow your system), or the moon for Dark. Both dark modes use
 mdBook’s Coal palette. The build uses `mdbook init --theme` to copy the installed

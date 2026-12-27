@@ -46,6 +46,13 @@ function row(section: Section, link: string) {
     return `<div class="row">${link}<span>${count} member${count === 1 ? "" : "s"}</span></div>`;
 }
 
+function sidebarGroup(key: string, label: string, count: number, items: string) {
+    return `<li><details open data-group="${escape(key)}">
+        <summary>${label} <small>${count}</small></summary>
+        <ul class="chapter">${items}</ul>
+    </details></li>`;
+}
+
 function sectionPage(section: Section) {
     const title = escape(section.name);
     const parent = sections.get(section.name.split(".").slice(0, -1).join("."));
@@ -63,19 +70,20 @@ function sectionPage(section: Section) {
     }
     for (const [key, items] of groups) {
         const label = escape(kinds.get(key)?.[1] ?? key);
-        nav += `<li class="part-title">${label}</li>`;
+        let itemsNav = "";
         body += `<h2 id="group-${escape(key)}">${label} <small>${items.length}</small></h2>`;
         for (const entry of items) {
             const name = escape(shortName(entry.name));
             const href = "path" in entry ? "../" + entry.path : "#" + name;
             const link = `<a href="${href}">${name}</a>`;
-            nav += `<li class="chapter-item">${link}</li>`;
+            itemsNav += `<li class="chapter-item">${link}</li>`;
             if ("path" in entry) {
                 body += row(entry, link);
             } else {
                 body += `<article id="${name}"><h3>${link}</h3>${declaration(entry)}</article>`;
             }
         }
+        nav += sidebarGroup(key, label, items.length, itemsNav);
     }
     return { nav, body };
 }
@@ -93,13 +101,14 @@ function indexPage() {
     ]);
     for (const [label, group] of groups) {
         if (!group.length) continue;
-        nav += `<li class="part-title">${label}</li>`;
+        let itemsNav = "";
         body += `<h2>${label}</h2>`;
         for (const section of group) {
             const link = `<a href="${section.path}">${escape(section.name)}</a>`;
-            nav += `<li class="chapter-item">${link}</li>`;
+            itemsNav += `<li class="chapter-item">${link}</li>`;
             body += row(section, link);
         }
+        nav += sidebarGroup(group === roots ? "roots" : "submodules", label, group.length, itemsNav);
     }
     return { nav, body };
 }

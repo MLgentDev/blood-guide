@@ -259,6 +259,27 @@ try {
     assert(await page.locator("html.coal").count());
     await page.emulateMedia({ colorScheme: "light" });
     await page.waitForSelector("html.light");
+    await page.setViewportSize({ width: 1440, height: 844 });
+    const vec = base + "api/std/vec.html";
+    await page.goto(vec);
+    const methods = page.locator('aside details[data-group="method"]');
+    assert.equal(Number(await methods.locator("summary small").textContent()), await methods.locator("a").count());
+    await methods.locator("summary").click();
+    await page.reload();
+    assert.equal(await methods.getAttribute("open"), null);
+    await page.goto(base + "api/std/map.html");
+    assert(await methods.locator("a").first().isVisible(), "Collapsed state leaked to another page");
+    await page.goto(vec + "#push");
+    await page.locator('aside a[href="#push"][aria-current="location"]').waitFor({ timeout: 5000 });
+    await page.locator("article#len").evaluate(el => el.scrollIntoView());
+    await page.locator('aside a[href="#len"][aria-current="location"]').waitFor({ timeout: 5000 });
+    await page.goto(base + "api/index.html");
+    await page.goto(vec);
+    assert.equal(await methods.getAttribute("open"), null, "Deep link overwrote collapsed preference");
+    await methods.locator("summary").press("Enter");
+    await page.reload();
+    assert(await methods.locator("a").first().isVisible());
+
     assert.deepEqual(errors, []);
     console.log(`Checked ${chapters.length} chapters, ${examples} examples, ${signatures} API signatures, ${lines.size} source locations, ${links.size} internal links and search.`);
 } finally {
