@@ -60,7 +60,9 @@ On service pages, **Layers** includes local declarations and links to layers
 from other namespaces. The generator reads the services after the layer
 signature's final parameter list and colon, excluding `needs` and `fails`.
 For example, `std.sys.MemFs` appears under both `std.sys.Fs` and
-`std.sys.VolumeSwap`.
+`std.sys.VolumeSwap`. **Required by** lists public layers that name the service
+in their `needs` block. A wrapping layer can both provide and require the same
+service, as `std.sys.Env.Overlay` does for `std.sys.Env`.
 
 On dedicated struct, enum and refined type pages, **Used by** lists public
 functions from other pages. The generator batches a single

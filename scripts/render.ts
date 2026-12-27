@@ -1,5 +1,5 @@
 import { apiMetadata, writeMetadata } from "./metadata";
-import { builtinTypes, crosslinks, externalLayers, traitImplementations, usedBy, type Usage } from "./crosslinks";
+import { builtinTypes, crosslinks, layerRelationships, traitImplementations, usedBy, type Usage } from "./crosslinks";
 import { sourceIndex } from "./source";
 import { join } from "node:path";
 import { extract, category, memberAnchor, memberCount, shortName, type Entry, type Member, type Section } from "./reference";
@@ -14,7 +14,7 @@ const highlighter = await bloodHighlighter(version);
 const source = await sourceIndex(entries, version);
 const { builtins, scalars } = builtinTypes(sections, highlighter.isBuiltin);
 const links = crosslinks(sections, source, builtins, highlighter.render);
-const providers = externalLayers(entries, links);
+const { providers, requiredBy } = layerRelationships(entries, links);
 const implementations = traitImplementations(entries, impls, links);
 const usages = usedBy(sections, callers, links);
 const { lines } = source;
@@ -26,7 +26,8 @@ const kinds = new Map([
     ["module", ["Module", "Modules"]], ["struct", ["Struct", "Structs"]],
     ["enum", ["Enum", "Enums"]], ["refined", ["Refined type", "Refined types"]],
     ["trait", ["Trait", "Traits"]], ["service", ["Service", "Services"]],
-    ["layer", ["Layer", "Layers"]], ["bundle", ["Bundle", "Bundles"]],
+    ["layer", ["Layer", "Layers"]], ["required-by", ["Required by", "Required by"]],
+    ["bundle", ["Bundle", "Bundles"]],
     ["const", ["Constant", "Constants"]], ["fn", ["Function", "Functions"]],
     ["method", ["Method", "Methods"]], ["impl", ["Implementation", "Implementations"]],
 ]);
@@ -46,6 +47,7 @@ function groupEntries(section: Section) {
         groups.get(kind)!.push(item);
     }
     groups.get("layer")!.push(...(providers.get(section.name) ?? []));
+    groups.get("required-by")!.push(...(requiredBy.get(section.name) ?? []));
     return [...groups].filter(([, items]) => items.length);
 }
 
@@ -166,7 +168,7 @@ function sectionPage(section: Section) {
             if ("href" in entry) {
                 const link = `<a href="${escape(entry.href)}">${escape(entry.name)}</a>`;
                 itemsNav += `<li class="chapter-item">${link}</li>`;
-                body += `<div class="row layer-provider">${link}</div>`;
+                body += `<div class="row ${key === "layer" ? "layer-provider" : "layer-dependent"}">${link}</div>`;
                 continue;
             }
             const name = escape(shortName(entry.name));

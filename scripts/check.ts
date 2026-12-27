@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { bloodHighlighter } from "./shiki";
-import { builtinTypes, crosslinks, externalLayers, traitImplementations, usedBy } from "./crosslinks";
+import { builtinTypes, crosslinks, layerRelationships, traitImplementations, usedBy } from "./crosslinks";
 import { sourceIndex } from "./source";
 import { chromium } from "playwright";
 import { extract, category, memberCount, typedMembers } from "./reference";
@@ -52,7 +52,7 @@ assert.equal(rendered.match(/class="language-blood"/g)?.length, 3);
 assert(!rendered.includes("<a "), "Unexpected link in API example");
 const probe = (name: string, sig: string) => resolver.signature({ name, sig }).map(link => link.title);
 assert.deepEqual(probe("std.rt.atomic_load_at", "Ordering"), ["std.sync.Ordering"]);
-const providers = externalLayers(entries, resolver);
+const { providers, requiredBy } = layerRelationships(entries, resolver);
 const providerNames = (service: string) => providers.get(service)?.map(layer => layer.name) ?? [];
 assert.deepEqual(providerNames("std.sys.Fs"), ["std.sys.MemFs", "std.sys.SimFs", "std.sys.SystemFs"]);
 assert(providerNames("std.sys.VolumeSwap").includes("std.sys.MemFs"));
@@ -60,6 +60,10 @@ assert(providerNames("std.sys.Net").includes("std.sim.SimNet"));
 assert(!providerNames("std.sim.NetCtrl").includes("std.sim.SimNet"));
 assert(providerNames("std.sim.NetCtrl").includes("std.sim.SimNetStore"));
 assert(providerNames("std.sys.Clock.TestControl").includes("std.sys.Clock.Test"));
+const dependentNames = (service: string) => requiredBy.get(service)?.map(layer => layer.name) ?? [];
+assert.deepEqual(dependentNames("std.sim.ClockCtrl"), ["std.sim.SimClock", "std.sim.SimNet", "std.sim.SimPoll"]);
+assert(dependentNames("std.sys.Env").includes("std.sys.Env.Overlay"));
+assert(!dependentNames("std.sys.Net").includes("std.sim.SimNet"));
 const implementations = traitImplementations(entries, impls, resolver);
 for (const [type, name] of [
     ["bool", "std.Eq_for_bool"], ["i32", "std.Eq_for_i32"], ["str", "std.Eq_for_str"],
@@ -202,6 +206,11 @@ try {
                     [a.textContent, a.getAttribute("href")]),
                 layerNav: [...doc.querySelectorAll('aside [data-group="layer"] a')].map(a =>
                     [a.textContent, a.getAttribute("href")]),
+                dependentLinks: [...doc.querySelectorAll(".layer-dependent a")].map(a =>
+                    [a.textContent, a.getAttribute("href")]),
+                dependentNav: [...doc.querySelectorAll('aside [data-group="required-by"] a')].map(a =>
+                    [a.textContent, a.getAttribute("href")]),
+                dependentCount: doc.querySelector("#group-required-by small")?.textContent,
                 layerCount: doc.querySelector("#group-layer small")?.textContent,
                 implCount: doc.querySelector("#trait-implementations small, #implementors small")?.textContent,
                 implLinks: [...doc.querySelectorAll(".trait-implementations a, .implementors a")].map(a =>
@@ -241,6 +250,11 @@ try {
             assert(data.links.includes("../../language.html#types--ownership"));
             assert(data.anchors.includes("std" + scalar));
         } else assert(data.title?.includes(section.name), `Unexpected reference page: ${id}`);
+        const dependents = (requiredBy.get(section.name) ?? []).map(layer => [layer.name, layer.href]);
+        assert.deepEqual(data.dependentLinks, dependents, id);
+        assert.deepEqual(data.dependentNav, dependents, id);
+        assert.equal(data.dependentCount, dependents.length ? String(dependents.length) : undefined, id);
+        assert.equal(data.shortcuts.includes("#group-required-by"), dependents.length > 0, id);
         const external = (providers.get(section.name) ?? []).map(layer => [layer.name, layer.href]);
         assert.deepEqual(data.layerLinks, external, id);
         const local = [
@@ -529,6 +543,12 @@ try {
     await page.locator('#MemFs code a[title="std.sys.VolumeSwap"]').first().click();
     await page.waitForURL(base + "api/std/sys.volumeswap.html");
     assert(await page.locator('.layer-provider a[href="../std/sys.html#MemFs"]').isVisible());
+    await page.goto(base + "api/std/sim.clockctrl.html");
+    await page.locator('.section-links a[href="#group-required-by"]').click();
+    await page.locator(".layer-dependent").getByText("std.sim.SimNet", { exact: true }).click();
+    await page.waitForURL(base + "api/std/sim.simnet.html");
+    await page.locator('main > .signature a[title="std.sim.ClockCtrl"]').click();
+    await page.waitForURL(base + "api/std/sim.clockctrl.html");
     await apiSearch.fill("std.sys.FsSys.mkdir");
     assert.equal(await options.first().locator("small").textContent(), "Operation");
     await apiSearch.press("Enter");

@@ -171,8 +171,10 @@ export function traitImplementations(entries: Entry[], impls: Map<string, Set<st
 
 // Local layers already have declarations on their service page. Link other
 // providers by their full name, since different modules can export a SimClock.
-export function externalLayers(entries: Entry[], links: ReturnType<typeof crosslinks>) {
-    const index = new Map<string, { name: string; href: string }[]>();
+export function layerRelationships(entries: Entry[], links: ReturnType<typeof crosslinks>) {
+    type Layers = Map<string, { name: string; href: string }[]>;
+    const providers: Layers = new Map();
+    const requiredBy: Layers = new Map();
     const services = new Set(entries.filter(e => e.kind === "service").map(e => e.name));
     for (const layer of entries) {
         if (layer.kind !== "layer") continue;
@@ -180,16 +182,19 @@ export function externalLayers(entries: Entry[], links: ReturnType<typeof crossl
         // Parameter types precede the final colon. Dependencies follow needs.
         const head = layer.sig.split(/\b(?:needs|fails)\b/, 1)[0];
         const colon = head.lastIndexOf(":");
-        if (colon < 0) continue;
+        const needs = /\bneeds\s*\{[^}]*\}/.exec(layer.sig);
         for (const { title, start } of links.signature(layer)) {
-            if (start <= colon || start >= head.length || title === owner) continue;
             if (!services.has(title)) continue;
-            const providers = index.get(title) ?? [];
-            providers.push({ name: layer.name, href: "../" + links.paths.get(layer.name) });
-            index.set(title, providers);
+            const dependency = needs && start >= needs.index && start < needs.index + needs[0].length;
+            // A wrapping layer can require the same service it provides.
+            if (!dependency && (colon < 0 || start <= colon || start >= head.length || title === owner)) continue;
+            const index = dependency ? requiredBy : providers;
+            const layers = index.get(title) ?? [];
+            layers.push({ name: layer.name, href: "../" + links.paths.get(layer.name) });
+            index.set(title, layers);
         }
     }
-    return index;
+    return { providers, requiredBy };
 }
 
 export type Usage = { parameters: Set<string>; returns: Set<string> };
