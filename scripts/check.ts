@@ -91,14 +91,16 @@ assert.match(resolver.documentation({ name: "std.sys.AtomicFile", doc: "[[commit
 assert.equal(resolver.documentation({ name: "std.Map.get", doc: "[[seek]]" }).includes("<a "), false);
 assert(lines.has("std.Vec.push"), "Missing tagged source for std.Vec.push");
 const references = new Map([...sections.values()].map(s => ["api/" + s.path.slice(0, -5), s]));
-for (const trait of entries.filter(entry => entry.kind === "trait")) {
-    const page = sections.get(trait.name);
-    assert.equal(page?.declaration, trait, trait.name);
-    assert.equal(resolver.paths.get(trait.name), page!.path);
-    for (const method of trait.members) {
-        assert.equal(resolver.paths.get(method.name), page!.path + "#" + method.name.split(".").at(-1));
+for (const owner of entries.filter(entry => entry.kind === "trait" || entry.kind === "service")) {
+    const page = sections.get(owner.name);
+    assert(page, owner.name);
+    assert.equal(page.declaration, owner);
+    assert.equal(resolver.paths.get(owner.name), page.path);
+    for (const member of owner.members) {
+        assert.equal(resolver.paths.get(member.name), page.path + "#" + member.name.split(".").at(-1));
     }
 }
+assert.equal(resolver.paths.get("std.Gen"), "std/gen-service.html");
 assert.equal(resolver.paths.get("std.hash"), "std/hash.html");
 assert.equal(resolver.paths.get("std.Hash"), "std/hash-trait.html");
 assert.equal(category(entries.find(e => e.name === "std.Vec.push")!, "std.Vec"), "method");
@@ -496,6 +498,16 @@ try {
     await page.waitForURL(base + "api/std/sys.fs.html#native_fd");
     await checkCopy("#native_fd", "link", base + "api/std/sys.fs.html#native_fd");
     await checkCopy("#read", "signature", members.find(m => m.name === "std.sys.Fs.read")!.sig!);
+    await apiSearch.fill("std.sys.FsSys.mkdir");
+    assert.equal(await options.first().locator("small").textContent(), "Operation");
+    await apiSearch.press("Enter");
+    await page.waitForURL(base + "api/std/sys.fssys.html#mkdir");
+    await checkCopy("#mkdir", "name", "std.sys.FsSys.mkdir");
+    await page.goto(base + "api/std/sys.html#FsSys");
+    await page.waitForURL(base + "api/std/sys.fssys.html");
+    await page.goto(base + "api/std/sys.clock.html#TestControl.advance");
+    await page.waitForURL(base + "api/std/sys.clock.testcontrol.html#advance");
+    await checkCopy("#advance", "link", base + "api/std/sys.clock.testcontrol.html#advance");
     await apiSearch.fill("std.Eq.eq");
     assert.equal(await options.first().locator("small").textContent(), "Trait method");
     await apiSearch.press("Enter");

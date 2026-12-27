@@ -151,9 +151,10 @@ export function catalog(entries: Entry[]) {
     }
     for (const { name, kind } of entries) {
         if (!/^[\w]+(?:\.[\w]+)+$/.test(name)) throw new Error(`Invalid qualified symbol: ${name}`);
-        // Trait methods are nested members, so even a trait with methods
-        // may have no qualified child entries to create its page.
-        section(kind === "trait" ? name : name.slice(0, name.lastIndexOf(".")));
+        // Trait methods and service operations are nested members, so their
+        // owners need pages even when they have no qualified child entries.
+        const standalone = kind === "trait" || kind === "service";
+        section(standalone ? name : name.slice(0, name.lastIndexOf(".")));
     }
     for (const entry of entries) {
         if (!pages.has(entry.name)) {
