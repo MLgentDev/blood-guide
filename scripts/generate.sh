@@ -11,7 +11,7 @@ format_plain_text() {
     local line block=false
     printf '# %s\n\n' "$1"
     while IFS= read -r line; do
-        if [[ $block == true && $line != ' '* && ( $id == std || $line == *: ) ]]; then
+        if [[ $block == true && $line != ' '* && $line == *: ]]; then
             printf '```\n\n'
             block=false
         fi
@@ -21,37 +21,17 @@ format_plain_text() {
         fi
         case "$line" in
             'Blood guide') ;;
-            'Blood std '*) printf '%s\n\n' "$line" ;;
             '5 core laws:') printf '## 5 core laws\n\n' ;;
             '  '[1-5]'. '*) printf '%s\n' "${line#  }" ;;
             'CLI: pub fn main('*)
                 printf '\n## CLI\n\n```blood\n'
-                # Expand the compact example only while its structure matches.
-                jq -Rr '
-                    sub(
-                        "^(?<main>pub fn main[^;]+) [{] " +
-                        "(?<host>provide [{][^{}]+[}]) [{] " +
-                        "(?<args>[^;]+); (?<cond>let [^{};]+ = if [^{};]+) [{] " +
-                        "(?<file>[^{}]+) [}] else [{] (?<stdin>[^{}]+) [}]; " +
-                        "(?<out>[^{}]+) [}] [}]$";
-                        "\(.main) {
-    \(.host) {
-        \(.args)
-        \(.cond) {
-            \(.file)
-        } else {
-            \(.stdin)
-        }
-        \(.out)
-    }
-}")
-                ' <<< "${line#CLI: }"
+                jq -L scripts -Rr 'include "cli"; format_cli' <<< "${line#CLI: }"
                 printf '```\n\n'
                 ;;
             *:) printf '## `%s`\n\n```text\n' "${line%:}"; block=true ;;
             *': '*)
                 printf '\n## `%s`\n\n```text\n%s\n' "${line%%: *}" "${line#*: }"
-                if [[ $id == std ]]; then block=true; else printf '```\n'; fi
+                printf '```\n'
                 ;;
             *) printf '%s\n' "$line" ;;
         esac
@@ -69,6 +49,8 @@ while IFS=$'\t' read -r id title; do
     body=$(blood guide "$id" --json | jq -er '.text | strings | select(length > 0)')
     if [[ $body == '# '* ]]; then
         printf '%s\n' "$body"
+    elif [[ $id == std ]]; then
+        jq -L scripts -Rrs --arg title "$title" -f scripts/std.jq <<< "$body"
     else
         format_plain_text "$title" <<< "$body"
     fi > "$stage/$id.md"
