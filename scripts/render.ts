@@ -174,6 +174,11 @@ ${apiMetadata(section)}
 <header data-root="${root}../" data-version="v${escape(version)}">
     <a href="${root}../index.html">Guide</a>
     <a href="${root}index.html">Standard Library</a>
+    <div class="search searchbar-outer">
+        <input type="search" aria-label="Search standard library" placeholder="Search the standard library" autocomplete="off"
+            role="combobox" aria-controls="results" aria-expanded="false" aria-autocomplete="list" aria-keyshortcuts="/">
+        <div id="results" role="listbox" aria-label="Matching symbols" hidden></div>
+    </div>
 </header>
 <script src="${root}navigation.js"></script>
 <div class="layout">
@@ -184,11 +189,6 @@ ${apiMetadata(section)}
     </details>
 </aside>
 <div class="reference-page">
-    <div class="search searchbar-outer">
-        <input type="search" aria-label="Search standard library" placeholder="Search the standard library" autocomplete="off"
-            role="combobox" aria-controls="results" aria-expanded="false" aria-autocomplete="list" aria-keyshortcuts="/">
-        <div id="results" role="listbox" aria-label="Matching symbols" hidden></div>
-    </div>
     <div class="content"><main>
     ${section ? breadcrumbs(section) : ""}
     ${body}

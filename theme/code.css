@@ -45,7 +45,6 @@ main pre code {
 @media screen {
     .has-site-header #mdbook-search-wrapper.hidden { display: block !important; }
     #mdbook-search-wrapper.hidden .searchresults-outer { display: none; }
-    .searchbar-outer { padding-top: 24px; }
 }
 
 /* Let paths and identifiers shrink with their cells, without changing copied text. */

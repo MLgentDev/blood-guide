@@ -41,21 +41,10 @@ summary { cursor: pointer; }
 .breadcrumbs li + li::before { content: "›" / ""; margin-right: .65em; }
 .breadcrumbs + .symbol-heading { margin-top: .6em; }
 
-#results {
-    position: absolute;
-    z-index: 1;
-    inset-inline: 0;
-    max-height: 55vh;
-    overflow: auto;
-    padding: 10px 16px;
-    border-radius: 6px;
-    border: 1px solid var(--table-border-color);
-    background: var(--bg);
-    box-shadow: 0 8px 18px #0002;
-}
 #results a {
     display: flex;
     align-items: baseline;
+    white-space: normal;
     justify-content: space-between;
     gap: 1em;
     padding: .6em;

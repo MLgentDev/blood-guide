@@ -15,8 +15,8 @@
         border-bottom: 1px solid var(--table-border-color);
         font: 15px/1.3 system-ui, sans-serif;
     }
-    .site-header nav { display: flex; height: 100%; gap: inherit; }
-    .site-header a, .site-header a:visited {
+    .site-header nav { display: flex; height: 100%; gap: inherit; font-weight: 600; }
+    .site-header > a, .site-header nav a {
         color: inherit;
         text-decoration: none;
         display: flex;
@@ -28,9 +28,8 @@
     .site-header a[aria-current] {
         color: var(--sidebar-active);
         box-shadow: inset 0 -3px;
-        font-weight: 600;
     }
-    .site-header a:hover, .site-header .site-tools > :hover { color: var(--links); }
+    .site-header > a:hover, .site-header nav a:hover, .site-header .site-tools > :hover { color: var(--links); }
     .site-header .version { color: var(--links); font: 14px monospace; }
     .theme-picker {
         display: flex;
@@ -65,7 +64,7 @@
         stroke-linecap: round;
         stroke-linejoin: round;
     }
-    .site-tools svg { width: 18px; height: 18px; }
+    .site-tools svg, .search-button svg { width: 18px; height: 18px; }
     .site-tools button { background: none; padding: 0; border: 0; }
     .site-tools { display: flex; margin-left: auto; }
     .site-header .site-tools > * {
@@ -98,7 +97,7 @@
 #mdbook-searchbar, .search input[type="search"] {
     box-sizing: border-box;
     width: 100%;
-    padding: 10px 16px;
+    padding: 5px 10px 5px 36px;
     margin: 0;
     font: 16px/1.55 system-ui, sans-serif;
     border: 1px solid var(--table-border-color);
@@ -115,8 +114,8 @@
 .searchbar-outer:has(input:placeholder-shown:not(:focus))::after {
     content: "/ to focus";
     position: absolute;
-    right: 12px;
-    bottom: 11px;
+    right: 8px;
+    bottom: 6px;
     padding: 2px 6px;
     border: 1px solid var(--table-border-color);
     border-radius: 4px;
@@ -129,4 +128,54 @@
     .searchbar-outer:has(input:placeholder-shown:not(:focus))::after {
         content: "/";
     }
+}
+
+.header-search {
+    position: relative;
+    flex: 1;
+    max-width: 640px;
+    min-width: 0;
+    margin-inline: auto;
+}
+.header-search + .site-tools { margin-left: 0; }
+.header-search .search-button {
+    position: absolute;
+    inset: 0 auto 0 0;
+    z-index: 1;
+    width: 36px;
+    height: 100%;
+    padding: 0;
+    display: grid;
+    place-items: center;
+    border: 0;
+    background: transparent;
+    color: var(--sidebar-fg);
+    cursor: pointer;
+}
+.header-search .search-button:hover { color: var(--links); }
+.header-search :is(#results, #mdbook-searchresults-outer) {
+    font: 16px/1.45 "Open Sans", sans-serif;
+    position: absolute;
+    inset: calc(100% + 6px) 0 auto;
+    max-height: 55dvh;
+    overflow: auto;
+    overflow-wrap: anywhere;
+    overscroll-behavior: contain;
+    padding: 10px 16px;
+    border-radius: 6px;
+    border: 1px solid var(--table-border-color);
+    background: var(--bg);
+    box-shadow: 0 8px 18px #0002;
+}
+.header-search .searchresults-header { padding-top: 0; }
+.header-search #mdbook-searchresults { padding-left: 0; }
+@media screen and (max-width: 1020px) {
+    html.has-site-header:has(.header-search) { --menu-bar-height: 94px; }
+    .site-header:has(.header-search) { padding-bottom: 44px; }
+    .site-header .header-search {
+        position: absolute;
+        inset: auto 10px 7px;
+        max-width: none;
+    }
+    .header-search + .site-tools { margin-left: auto; }
 }

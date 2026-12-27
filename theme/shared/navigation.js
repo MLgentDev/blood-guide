@@ -6,6 +6,7 @@
 
     const root = api?.dataset.root ?? "";
     const header = api ?? document.createElement("header");
+    const field = api ? api.querySelector(".search") : document.getElementById("mdbook-search-wrapper");
     header.className = "site-header";
     header.innerHTML = `
         <a class="brand">Blood</a>
@@ -52,7 +53,14 @@
         }
         control.innerHTML = `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"
             stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
-        tools.append(control);
+        if (selector === "#mdbook-search-toggle" && field) {
+            control.classList.add("search-button");
+            field.prepend(control);
+        } else tools.append(control);
+    }
+    if (field) {
+        field.classList.add("header-search");
+        tools.before(field);
     }
     if (!api) {
         document.body.prepend(header);
@@ -62,17 +70,39 @@
             input.placeholder = "Search the guide";
             input.setAttribute("aria-keyshortcuts", "/");
             input.setAttribute("aria-label", input.placeholder);
-            // mdBook loads its index lazily when the native search button opens.
+            // mdBook lazily loads the index on open and scrolls the page to the top.
             input.addEventListener("focus", () => {
-                if (input.closest(".hidden")) search.click();
+                if (field.classList.contains("hidden")) search.click();
             });
+            let position;
             search.addEventListener("click", event => {
-                if (input.closest(".hidden")) return;
+                if (field.classList.contains("hidden")) {
+                    position = window.scrollY;
+                    return;
+                }
                 event.stopImmediatePropagation();
                 input.focus();
                 input.select();
-                window.scrollTo(0, 0);
             }, true);
+            search.addEventListener("click", () => window.scrollTo(0, position));
+            document.addEventListener("keydown", event => {
+                if (!["/", "s"].includes(event.key) || event.ctrlKey || event.metaKey || event.altKey ||
+                    event.isComposing || event.target.matches("input, textarea, select, [contenteditable]")) return;
+                event.preventDefault();
+                event.stopPropagation();
+                search.click();
+            }, true);
+            document.addEventListener("click", event => {
+                if (!field.contains(event.target) && !field.classList.contains("hidden")) {
+                    field.classList.add("hidden");
+                    search.setAttribute("aria-expanded", "false");
+                }
+            });
+            document.addEventListener("keydown", event => {
+                if (event.key.startsWith("Arrow")) {
+                    field.querySelector("li.focus")?.scrollIntoView({ block: "nearest" });
+                }
+            });
         }
     }
     document.documentElement.classList.add("has-site-header", "js");

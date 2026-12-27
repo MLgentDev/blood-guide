@@ -1,6 +1,7 @@
 // The renderer prepends the list of [symbol, path, category] records to this file.
 const root = new URL(".", document.currentScript.src);
-const [toggle, search, printPage] = document.querySelectorAll(".site-tools button");
+const search = document.querySelector(".search-button");
+const [toggle, printPage] = document.querySelectorAll(".site-tools button");
 const menu = document.querySelector("aside details");
 const narrow = matchMedia("(max-width: 1079px)");
 toggle.setAttribute("aria-controls", "api-navigation");
@@ -101,7 +102,6 @@ input.addEventListener("keydown", event => {
 
 search.onclick = () => {
     if (narrow.matches) setMenu(false);
-    window.scrollTo(0, 0);
     input.focus();
     input.select();
     showResults(Boolean(input.value.trim()));

@@ -279,6 +279,21 @@ try {
     }
     await page.goto(base);
     const search = page.locator("#mdbook-searchbar");
+    async function checkHeaderSearch() {
+        const field = page.locator(".site-header input[type=search]");
+        const top = await field.evaluate(el => el.getBoundingClientRect().top);
+        const offset = await page.evaluate(() => {
+            window.scrollTo(0, 500);
+            return window.scrollY;
+        });
+        assert(offset > 0);
+        await page.keyboard.press("/");
+        assert(await field.evaluate(el => el === document.activeElement));
+        assert.equal(await field.evaluate(el => el.getBoundingClientRect().top), top);
+        assert.equal(await page.evaluate(() => window.scrollY), offset);
+        await page.keyboard.press("Escape");
+    }
+    await checkHeaderSearch();
     assert(await search.isVisible());
     await search.click();
     await search.pressSequentially("ownership");
@@ -385,6 +400,7 @@ try {
     await page.locator('#get code a[title="std.Eq"]').first().click();
     await page.waitForURL(base + "api/std/index.html#Eq");
     await page.goto(base + "api/std/vec.html#push");
+    await checkHeaderSearch();
     const picker = page.getByLabel("Color theme");
     const choose = (name: string) => picker.getByRole("button", { name, exact: true }).click();
     const selected = () => picker.locator('[aria-pressed="true"]').getAttribute("aria-label");
