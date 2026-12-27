@@ -211,20 +211,21 @@ if (section && location.hash && !document.getElementById(location.hash.slice(1))
 if (section) {
     const controls = document.createElement("div");
     controls.className = "copy-actions";
-    controls.innerHTML = `Copy
+    controls.innerHTML = `<span class="copy-icon" aria-hidden="true"></span>
         <button type="button" value="signature" aria-label="Copy signature">Signature</button>
         <button type="button" value="name" aria-label="Copy fully qualified name">Name</button>
         <button type="button" value="link" aria-label="Copy symbol link">Link</button>`;
+    for (const button of controls.querySelectorAll("button")) button.title = button.getAttribute("aria-label");
     for (const heading of document.querySelectorAll(".symbol-heading")) {
         const actions = controls.cloneNode(true);
-        if (!heading.nextElementSibling?.matches(".signature")) actions.querySelector("button").remove();
+        if (!heading.nextElementSibling?.matches(".signature")) actions.querySelector("button[value=signature]").remove();
         heading.append(actions);
     }
-    for (const example of document.querySelectorAll(".api-example")) {
+    for (const pre of document.querySelectorAll(".api-example pre")) {
         const actions = document.createElement("div");
-        actions.className = "copy-actions";
-        actions.innerHTML = '<button type="button" value="example" aria-label="Copy example">Copy</button>';
-        example.append(actions);
+        actions.className = "buttons";
+        actions.innerHTML = '<button type="button" class="clip-button" value="example" aria-label="Copy example" title="Copy to clipboard"></button>';
+        pre.prepend(actions);
     }
 
     const status = document.createElement("div");
@@ -233,7 +234,7 @@ if (section) {
     document.body.append(status);
     let timer;
     document.querySelector("main").addEventListener("click", async event => {
-        const button = event.target.closest(".copy-actions button");
+        const button = event.target.closest(".copy-actions button, .api-example .clip-button");
         if (!button) return;
         const id = button.closest(".api-member, article")?.id;
         const url = new URL(location.href);

@@ -72,6 +72,9 @@ try {
     });
 
     await page.goto(base);
+    const clipboardIcon = await page.locator("pre .clip-button").first()
+        .evaluate(el => getComputedStyle(el, "::before").content);
+    assert(clipboardIcon.includes("image/svg+xml"), "Missing guide clipboard icon");
     const publicBase = "https://mlgent.dev/blood-guide/";
     function canonical(id: string) {
         if (id === chapters[0] || id === "index") return publicBase;
@@ -318,7 +321,17 @@ try {
     await page.waitForURL(base + "api/std/vec.html#push");
     await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: new URL(base).origin });
     async function checkCopy(selector: string, value: string, expected: string) {
-        await page.locator(selector + ' .copy-actions button[value="' + value + '"]').click();
+        const group = page.locator(selector);
+        const example = value === "example";
+        const icon = group.locator(example ? ".clip-button" : '.copy-icon[aria-hidden="true"]').first();
+        assert.equal(await icon.evaluate(el => getComputedStyle(el, "::before").content), clipboardIcon);
+        if (example) {
+            assert.equal(await icon.textContent(), "");
+            await icon.focus();
+            await icon.press("Enter");
+        } else {
+            await group.locator('.copy-actions button[value="' + value + '"]').click();
+        }
         await page.getByRole("status").filter({ hasText: new RegExp("^" + value + " copied$", "i") }).waitFor({ timeout: 3000 });
         assert.equal(await page.evaluate(() => navigator.clipboard.readText()), expected);
     }

@@ -86,3 +86,14 @@ main pre code {
         .cell-label { display: block; font-weight: 600; margin-bottom: .15em; }
     }
 }
+
+/* Keep mdBook's hover controls reachable by keyboard and touch in both sections. */
+@media screen {
+    main pre > .buttons { visibility: visible; pointer-events: none; z-index: 1; }
+    main pre:is(:hover, :focus-within) > .buttons { pointer-events: auto; opacity: 1; }
+}
+@media screen and (hover: none) {
+    main pre > .buttons { pointer-events: auto; opacity: 1; }
+    main pre:has(> .buttons) > code { padding-right: 5.5rem; }
+}
+@media print { main pre > .buttons { display: none; } }

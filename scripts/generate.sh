@@ -73,6 +73,8 @@ bun scripts/render.ts "$stage" "$version"
 mdbook init --theme --force --title Blood "$stage/mdbook" >/dev/null
 theme="$stage/mdbook/theme"
 cp "$theme"/css/{variables,general,chrome}.css "$stage/api/"
+# Reuse mdBook's embedded clipboard artwork for the decorative action group icon.
+sed -i 's/^pre > \.buttons button\.clip-button::before {/.copy-icon::before, &/' "$stage/api/chrome.css"
 cp -R "$theme/fonts" "$stage/api/"
 # Static pages bypass mdBook's resource helper. Resolve the local font URLs.
 sed -E 's@[{][{] resource "fonts/([^"]+)" [}][}]@\1@g' "$theme/fonts/fonts.css" > "$stage/api/fonts/fonts.css"
