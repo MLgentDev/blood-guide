@@ -148,8 +148,14 @@ for (const group of menu.querySelectorAll("details[data-group]")) {
     for (const link of group.querySelectorAll('a[href^="#"]')) targets.set(link.hash.slice(1), link);
 }
 
+const usagePanel = document.querySelector(".used-by");
+if (usagePanel) {
+    const link = menu.querySelector('a[href="#used-by"]');
+    targets.set("used-by", link);
+    link.addEventListener("click", () => { usagePanel.open = true; });
+}
 const sidebar = menu.parentElement;
-const headings = [...document.querySelectorAll("main h2[id], main article[id], main > .api-member[id]")];
+const headings = [...document.querySelectorAll("main h2[id], main article[id], main > .api-member[id], #used-by")];
 let current;
 function revealCurrent() {
     if (!current || !menu.open) return;
@@ -162,14 +168,14 @@ function revealCurrent() {
 function markLocation(id, explicit = false) {
     const next = targets.get(id?.split(".")[0]);
     if (!explicit && current === next) return;
-    const previousGroup = current?.closest("details");
+    const previousGroup = current?.closest("details[data-group]");
     current?.removeAttribute("aria-current");
     current = next;
     if (!current) return;
-    const group = current.closest("details");
-    if (explicit || group !== previousGroup) group.open = true;
+    const group = current.closest("details[data-group]");
+    if (group && (explicit || group !== previousGroup)) group.open = true;
     current.setAttribute("aria-current", "location");
-    if (group.open) revealCurrent();
+    if (!group || group.open) revealCurrent();
 }
 
 // Find the last heading above the reading position in logarithmic time,
@@ -185,6 +191,7 @@ function trackScroll() {
     markLocation(headings[low - 1]?.id);
 }
 function followFragment() {
+    if (usagePanel && location.hash === "#used-by") usagePanel.open = true;
     markLocation(location.hash.slice(1), true);
     const heading = document.querySelector(":is(article, .api-member):target > .symbol-heading");
     if (!heading || matchMedia("(prefers-reduced-motion: reduce)").matches) return;

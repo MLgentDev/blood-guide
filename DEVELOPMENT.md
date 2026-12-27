@@ -45,6 +45,13 @@ The generator uses the names, variant payloads and comments supplied by
 `blood show` in `member_docs`. Struct fields are excluded because this list
 can include private fields.
 
+On dedicated struct, enum and refined type pages, **Used by** lists public
+functions from other pages. The generator batches a single
+`blood show --json --callers --kind types` lookup and checks the results
+against parameter and return types in the signatures. A function can appear
+in both groups but counts once in the total. References inside generic types
+count. Uses confined to function bodies, constraints or effects are excluded.
+
 Type references in signatures and symbol references in comments link to the
 generated API pages. The first build downloads the matching GitHub release
 source archive and caches the standard library in `.cache/blood/<version>/std.json`.

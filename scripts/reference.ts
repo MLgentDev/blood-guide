@@ -22,9 +22,8 @@ function publicMembers(entry: Shown, kind: string): Member[] {
     });
 }
 
-// Both commands read the installed standard library. 'show' needs a package
-// containing a source file, even when looking up only standard library symbols.
-export async function extract(): Promise<Entry[]> {
+// 'show' needs a package with a source file even for standard library symbols.
+export async function extract() {
     const dir = await mkdtemp(join(tmpdir(), "blood-guide-"));
     try {
         await writeFile(join(dir, "package.blood"), 'Package { name: "reference" }\n');
@@ -50,7 +49,20 @@ export async function extract(): Promise<Entry[]> {
                 entries.push({ ...entry, kind, members: publicMembers(entry, kind) });
             }
         }
-        return entries;
+        const sections = catalog(entries);
+        const types = [...sections.values()].filter(s =>
+            s.declaration && ["struct", "enum", "refined"].includes(s.declaration.kind)).map(s => s.name);
+        const callers = new Map<string, Set<string>>();
+        if (types.length) {
+            type Usage = { target: string; callers: { kind: string; name: string }[] };
+            const result = await Bun.$`blood show --json --callers --kind types ${types}`.cwd(dir).json();
+            const items: Usage[] = result.items ?? [result];
+            for (const { target, callers: uses } of items) {
+                callers.set(target, new Set(uses.filter(c => c.kind === "fn").map(c => c.name)));
+            }
+            if (types.some(name => !callers.has(name))) throw new Error("Incomplete Blood type references");
+        }
+        return { entries, sections, callers };
     } finally {
         await rm(dir, { recursive: true, force: true });
     }

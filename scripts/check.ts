@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { crosslinks } from "./crosslinks";
+import { crosslinks, usedBy } from "./crosslinks";
 import { sourceIndex } from "./source";
 import { chromium } from "playwright";
-import { extract, catalog, category } from "./reference";
+import { extract, category } from "./reference";
 
 // Render the actual build under its Pages subpath, without a running preview.
 const base = "https://guide.test/blood-guide/";
@@ -10,8 +10,7 @@ const tag = "v" + (await Bun.file("generated/.blood-version").text()).trim();
 const { topics } = await Bun.$`blood guide list --json`.json();
 const chapters: string[] = topics.map((topic: { id: string }) => topic.id);
 assert(chapters.length > 0, "Blood returned no topics");
-const entries = await extract();
-const sections = catalog(entries);
+const { entries, sections, callers } = await extract();
 const members = entries.flatMap(e => e.members);
 const source = await sourceIndex(entries, tag.slice(1));
 const { lines } = source;
@@ -32,6 +31,12 @@ assert.deepEqual(snippets, ["run()\n", "@derive(std.Json)\n", snippet + "\n"]);
 assert.equal(rendered.match(/class="language-blood"/g)?.length, 3);
 assert(!rendered.includes("<a "), "Unexpected link in API example");
 const probe = (name: string, sig: string) => resolver.signature({ name, sig }).map(link => link.title);
+assert.deepEqual(probe("std.rt.atomic_load_at", "Ordering"), ["std.sync.Ordering"]);
+const usages = usedBy(sections, callers, resolver);
+assert(usages.get("std.Result")?.returns.has("std.Option.ok_or"));
+assert(usages.get("std.Vec")?.parameters.has("std.arena.Arena.from_vec"));
+assert(!usages.get("std.Vec")?.parameters.has("cli.help"));
+assert(!usages.get("std.Vec")?.parameters.has("std.Vec.push"));
 assert.deepEqual(probe("external.example", "Shared<Mutex<Atomic<u64>>>"), [
     "std.sync.Shared", "std.sync.Mutex", "std.sync.Atomic",
 ]);
@@ -129,6 +134,11 @@ try {
             const code = [...doc.querySelectorAll(".signature code.language-blood")];
             return {
                 title: doc.querySelector("main h1")?.textContent,
+                usageCount: doc.querySelector("#used-by small")?.textContent,
+                usages: [...doc.querySelectorAll(".used-by section")].map(group => ({
+                    heading: group.querySelector("h3")?.textContent,
+                    links: [...group.querySelectorAll("a")].map(a => [a.textContent, a.getAttribute("href")]),
+                })),
                 trail: [...doc.querySelectorAll(".breadcrumbs li")].map(li => ({
                     label: li.textContent, href: li.querySelector("a")?.getAttribute("href") ?? null,
                     current: li.getAttribute("aria-current"),
@@ -153,6 +163,16 @@ try {
             if (target.startsWith("https://guide.test/")) links.set(target, id);
         }
         assert(data.title?.includes(section.name), `Unexpected reference page: ${id}`);
+        const usage = usages.get(section.name);
+        const count = usage && new Set([...usage.parameters, ...usage.returns]).size;
+        assert.equal(data.usageCount, count ? `(${count})` : undefined, id);
+        const group = (label: string, names: Set<string>) => ({
+            heading: label + " " + names.size,
+            links: [...names].sort().map(name => [name, "../" + resolver.paths.get(name)]),
+        });
+        assert.deepEqual(data.usages, usage ? [
+            group("Parameters", usage.parameters), group("Return types", usage.returns),
+        ].filter(g => g.links.length) : [], id);
         const parts = section.name.split(".");
         assert.deepEqual(data.trail, [
             { label: "Standard Library", href: "../index.html", current: null },
@@ -401,6 +421,22 @@ try {
     await page.waitForURL(base + "api/std/index.html#Eq");
     await page.goto(base + "api/std/vec.html#push");
     await checkHeaderSearch();
+    const panel = page.locator(".used-by");
+    assert.equal(await panel.getAttribute("open"), null);
+    await page.getByRole("button", { name: "Toggle navigation" }).click();
+    await page.locator('aside a[href="#used-by"]').click();
+    await page.waitForURL(base + "api/std/vec.html#used-by");
+    const parameters = panel.locator("section").first();
+    assert.equal(await parameters.locator("a:visible").count(), 10);
+    await parameters.getByText("Show all", { exact: false }).click();
+    assert.equal(await parameters.locator("a:visible").count(), usages.get("std.Vec")!.parameters.size);
+    assert(await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    await parameters.getByText("Show less").click();
+    assert.equal(await parameters.locator("a:visible").count(), 10);
+    await page.goto(base + "api/std/result.html#used-by");
+    await panel.getByRole("link", { name: "std.Option.ok_or", exact: true }).click();
+    await page.waitForURL(base + "api/std/option.html#ok_or");
+    await page.goto(base + "api/std/vec.html#push");
     const picker = page.getByLabel("Color theme");
     const choose = (name: string) => picker.getByRole("button", { name, exact: true }).click();
     const selected = () => picker.locator('[aria-pressed="true"]').getAttribute("aria-label");

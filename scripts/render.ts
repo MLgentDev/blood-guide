@@ -1,19 +1,19 @@
 import { apiMetadata, writeMetadata } from "./metadata";
-import { crosslinks } from "./crosslinks";
+import { crosslinks, usedBy, type Usage } from "./crosslinks";
 import { sourceIndex } from "./source";
 import { join } from "node:path";
-import { extract, catalog, category, shortName, type Entry, type Member, type Section } from "./reference";
+import { extract, category, shortName, type Entry, type Member, type Section } from "./reference";
 import { bloodHighlighter } from "./shiki";
 
 const [, , stage, version] = Bun.argv;
 const out = join(stage, "api");
 const escape = Bun.escapeHTML;
-const entries = await extract();
+const { entries, sections, callers } = await extract();
 const highlighter = await bloodHighlighter(version);
 
-const sections = catalog(entries);
 const source = await sourceIndex(entries, version);
 const links = crosslinks(sections, source, highlighter.render);
+const usages = usedBy(sections, callers, links);
 const { lines } = source;
 const kinds = new Map([
     ["variant", ["Variant", "Variants"]], ["operation", ["Operation", "Operations"]],
@@ -86,6 +86,25 @@ function breadcrumbs(section: Section) {
     return `<nav class="breadcrumbs" aria-label="Breadcrumb"><ol>${items.join("")}</ol></nav>`;
 }
 
+function usageGroup(label: string, names: Set<string>) {
+    if (!names.size) return "";
+    const items = [...names].sort().map(name =>
+        `<li><a href="../${links.paths.get(name)}">${escape(name)}</a></li>`);
+    const more = items.length > 10 ? `<details class="more-uses">
+        <summary><span>Show all (${items.length})</span><span>Show less</span></summary>
+        <ul>${items.slice(10).join("")}</ul></details>` : "";
+    return `<section><h3>${label} <small>${items.length}</small></h3>
+        <ul>${items.slice(0, 10).join("")}</ul>${more}</section>`;
+}
+
+function usagePanel(usage: Usage) {
+    const count = new Set([...usage.parameters, ...usage.returns]).size;
+    return `<details class="used-by"><summary id="used-by">Used by <small>(${count})</small></summary>
+        ${usageGroup("Parameters", usage.parameters)}
+        ${usageGroup("Return types", usage.returns)}
+    </details>`;
+}
+
 function sectionPage(section: Section) {
     const title = escape(section.name);
     const parent = sections.get(section.name.split(".").slice(0, -1).join("."));
@@ -119,6 +138,11 @@ function sectionPage(section: Section) {
             }
         }
         nav += sidebarGroup(key, label, items.length, itemsNav);
+    }
+    const usage = usages.get(section.name);
+    if (usage) {
+        nav += '<li class="chapter-item"><a href="#used-by">Used by</a></li>';
+        body += usagePanel(usage);
     }
     return { nav, body };
 }

@@ -46,11 +46,12 @@ export function crosslinks(sections: Map<string, Section>, source: Awaited<Retur
         const candidates = [word];
         if (!signatureOnly) candidates.push(entry.name + "." + word);
         const namespace = source.namespaces.get(entry.name) ?? source.namespaces.get(parts.join("."));
+        // A declaration can be exported under a different path from its lexical namespace.
+        if (namespace) candidates.push(namespace + "." + word);
         while (parts.length) {
             candidates.push(parts.join(".") + "." + word);
             parts.pop();
         }
-        if (namespace) candidates.push(namespace + "." + word);
         const [alias, ...rest] = word.split(".");
         const exported = source.prelude.get(alias);
         if (exported) candidates.push([exported, ...rest].join("."));
@@ -92,4 +93,39 @@ export function crosslinks(sections: Map<string, Section>, source: Awaited<Retur
             });
     }
     return { paths, signature, documentation };
+}
+
+export type Usage = { parameters: Set<string>; returns: Set<string> };
+
+// Blood's type edges also cover function bodies. Keep only references linked
+// within the public parameter list or return type, including nested generics.
+export function usedBy(sections: Map<string, Section>, callers: Map<string, Set<string>>,
+    links: ReturnType<typeof crosslinks>) {
+    const index = new Map<string, Usage>();
+    for (const page of sections.values()) {
+        for (const entry of page.members) {
+            if (entry.kind !== "fn") continue;
+            const sig = entry.sig;
+            const start = sig.indexOf("(");
+            if (start < 0) continue;
+            // Callback parameters can contain their own parentheses and arrows.
+            let end = start + 1, depth = 1;
+            while (end < sig.length && depth) {
+                const char = sig[end++];
+                if (char === "(") depth++;
+                if (char === ")") depth--;
+            }
+            if (depth) continue;
+            const result = sig.slice(end).match(/^\s*->\s*.*?(?=\b(?:needs|fails|requires|ensures)\b|[={]|$)/);
+            const limit = end + (result?.[0].length ?? 0);
+            for (const { title, start: offset } of links.signature(entry)) {
+                if (offset <= start || offset >= limit || title === page.name) continue;
+                if (!callers.get(title)?.has(entry.name)) continue;
+                const usage = index.get(title) ?? { parameters: new Set<string>(), returns: new Set<string>() };
+                (offset < end ? usage.parameters : usage.returns).add(entry.name);
+                index.set(title, usage);
+            }
+        }
+    }
+    return index;
 }
