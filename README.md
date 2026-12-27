@@ -1,5 +1,19 @@
-# blood-guide
-Human-friendly documentation for the Blood programming language.
+# The Blood Programming Language Guide
+
+Blood Guide is an unofficial, community-maintained web edition of the guides
+built into the Blood CLI. You can read them in your browser without installing
+Blood, search across chapters, and share a link to a specific section.
+
+The site rebuilds daily. The book title shows which Blood version supplied
+the documentation so you can compare it with the version you're using.
+
+## Documentation credits
+
+The Blood project and its contributors wrote the
+[upstream guides](https://github.com/anomalyco/blood/blob/dev/docs/guide/README.md)
+and code examples distributed through `blood guide`. This project publishes
+that material with mdBook, adds links between related topics, and formats the
+standard library reference for easier reading.
 
 ## Local preview
 
