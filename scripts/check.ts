@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import { bloodHighlighter } from "./shiki";
 import { builtinTypes, crosslinks, serviceRelationships, traitImplementations, usedBy } from "./crosslinks";
-import { sourceIndex } from "./source";
 import { chromium } from "playwright";
-import { extract, category, memberCount, typedMembers } from "./reference";
+import { extract, errorTypes, category, memberCount, typedMembers } from "./reference";
 
 // Render the actual build under its Pages subpath, without a running preview.
 const base = "https://guide.test/blood-guide/";
@@ -11,7 +10,19 @@ const tag = "v" + (await Bun.file("generated/.blood-version").text()).trim();
 const { topics } = await Bun.$`blood guide list --json`.json();
 const chapters: string[] = topics.map((topic: { id: string }) => topic.id);
 assert(chapters.length > 0, "Blood returned no topics");
-const { entries, sections, callers, impls } = await extract();
+const { entries, sections, callers, impls, source, errors: errorNames } = await extract(tag.slice(1));
+for (const name of ["std.Malformed", "std.crypto.AeadError", "std.sys.IoError", "std.io.TooLong"]) {
+    assert(errorNames.has(name), `Missing declared error type: ${name}`);
+}
+for (const name of errorNames) {
+    const declaration = sections.get(name)?.declaration;
+    assert(declaration && ["struct", "enum"].includes(declaration.kind), name);
+}
+const exampleFn = entries.find(e => e.kind === "fn")!;
+const sampleErrors = entries.filter(e => ["std.Malformed", "std.NotFound"].includes(e.name));
+assert.deepEqual(errorTypes([...sampleErrors, {
+    ...exampleFn, sig: "pub fn example(f: || -> u8 fails { std.NotFound }) fails { std.Malformed, E }",
+}], source), new Set(["std.Malformed"]));
 const members = entries.flatMap(e => e.members);
 const memberNames = new Set(members.map(m => m.name));
 const fieldProbe = { name: "Example", member_docs: [{ name: "default", ty: "bool", doc: "" }] };
@@ -26,7 +37,6 @@ for (const name of ["std.sys.Fs.native_watch_token", "std.rt.RtSys.realloc", "st
     "std.Map.keys", "cli.Arg.opts", "std.ffi.CStr.Raw", "std.rt.CStrPtr.Raw", "std.rt.ThreadPtr.Raw"]) {
     assert(!memberNames.has(name), `Private member exposed: ${name}`);
 }
-const source = await sourceIndex(entries, tag.slice(1));
 const { lines } = source;
 const snippets: string[] = [];
 const highlighter = await bloodHighlighter(tag.slice(1));
@@ -561,10 +571,17 @@ try {
     await apiSearch.fill("AeadError.InputTooLong");
     assert.equal(await options.first().locator("small").textContent(), "Variant");
     await apiSearch.press("Enter");
-    await page.waitForURL(base + "api/std/crypto.html#AeadError.InputTooLong");
+    await page.waitForURL(base + "api/std/crypto.aeaderror.html#InputTooLong");
     const targetHeading = page.locator(":target > .symbol-heading");
     assert(await targetHeading.evaluate(el => el.getAnimations().length > 0), "Search result was not highlighted");
-    await checkCopy('[id="AeadError.InputTooLong"]', "name", "std.crypto.AeadError.InputTooLong");
+    await checkCopy("#InputTooLong", "name", "std.crypto.AeadError.InputTooLong");
+    await page.goto(base + "api/std/crypto.html#AeadError.InputTooLong");
+    await page.waitForURL(base + "api/std/crypto.aeaderror.html#InputTooLong");
+    await page.goto(base + "api/std/index.html#Malformed.field.at");
+    await page.waitForURL(base + "api/std/malformed.html#field.at");
+    await checkCopy('[id="field.at"]', "name", "std.Malformed.at");
+    await page.goto(base + "api/std/index.html#Malformed");
+    await page.waitForURL(base + "api/std/malformed.html");
     await apiSearch.fill("std.sys.Fs.native_fd");
     assert.equal(await options.first().locator("small").textContent(), "Operation");
     await apiSearch.press("Enter");

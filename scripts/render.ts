@@ -1,6 +1,5 @@
 import { apiMetadata, writeMetadata } from "./metadata";
 import { builtinTypes, crosslinks, serviceRelationships, traitImplementations, usedBy, type Usage } from "./crosslinks";
-import { sourceIndex } from "./source";
 import { join } from "node:path";
 import { extract, category, memberAnchor, memberCount, shortName, type Entry, type Member, type Section } from "./reference";
 import { bloodHighlighter } from "./shiki";
@@ -8,10 +7,9 @@ import { bloodHighlighter } from "./shiki";
 const [, , stage, version] = Bun.argv;
 const out = join(stage, "api");
 const escape = Bun.escapeHTML;
-const { entries, sections, callers, impls } = await extract();
+const { entries, sections, callers, impls, source } = await extract(version);
 const highlighter = await bloodHighlighter(version);
 
-const source = await sourceIndex(entries, version);
 const { builtins, scalars } = builtinTypes(sections, highlighter.isBuiltin);
 const links = crosslinks(sections, source, builtins, highlighter.render);
 const { providers, requiredBy, provides, includedIn } = serviceRelationships(entries, links);

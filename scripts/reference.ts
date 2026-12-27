@@ -1,3 +1,4 @@
+import { resolveName, sourceIndex } from "./source";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -88,8 +89,45 @@ async function addDeclarationDetails(dir: string, entries: Entry[]) {
     }
 }
 
+export function parameters(sig: string) {
+    const start = sig.indexOf("(");
+    if (start < 0) return;
+    let end = start + 1, depth = 1;
+    while (end < sig.length && depth) {
+        const char = sig[end++];
+        if (char === "(") depth++;
+        if (char === ")") depth--;
+    }
+    if (!depth) return { start, end };
+}
+
+// Only concrete public types in the callable's own fails clause get pages.
+// Ignore callback effects and generic failures such as "fails E".
+export function errorTypes(entries: Entry[], source: Awaited<ReturnType<typeof sourceIndex>>) {
+    const types = new Map(entries.filter(e => e.kind === "struct" || e.kind === "enum").map(e => [e.name, e]));
+    const errors = new Set<string>();
+    function inspect(name: string, sig?: string) {
+        if (!sig?.includes("fails")) return;
+        const params = parameters(sig);
+        if (!params) return;
+        const block = /\bfails\s*\{([^}]*)\}/.exec(sig.slice(params.end));
+        if (!block) return;
+        for (const item of block[1].split(",")) {
+            const type = resolveName(source, types, name, item.trim(), true);
+            if (type) errors.add(type);
+        }
+    }
+    for (const entry of entries) {
+        if (entry.kind === "fn") inspect(entry.name, entry.sig);
+        for (const member of entry.members) {
+            if (member.kind === "operation" || member.kind === "trait-method") inspect(member.name, member.sig);
+        }
+    }
+    return errors;
+}
+
 // 'show' needs a package with a source file even for standard library symbols.
-export async function extract() {
+export async function extract(version: string) {
     const dir = await mkdtemp(join(tmpdir(), "blood-guide-"));
     try {
         await writeFile(join(dir, "package.blood"), 'Package { name: "reference" }\n');
@@ -109,7 +147,9 @@ export async function extract() {
             entries.push({ ...entry, kind, members });
         }
         await addDeclarationDetails(dir, entries);
-        const sections = catalog(entries);
+        const source = await sourceIndex(entries, version);
+        const errors = errorTypes(entries, source);
+        const sections = catalog(entries, errors);
         const types = [...sections.values()].filter(s =>
             s.declaration && ["struct", "enum", "refined"].includes(s.declaration.kind)).map(s => s.name);
         const traits = entries.filter(e => e.kind === "trait").map(e => e.name);
@@ -127,7 +167,7 @@ export async function extract() {
         }
         const callers = await references(types, "types", "fn");
         const impls = await references([...types, ...traits], "impls", "impl");
-        return { entries, sections, callers, impls };
+        return { entries, sections, callers, impls, source, errors };
     } finally {
         await rm(dir, { recursive: true, force: true });
     }
@@ -152,7 +192,7 @@ export function shortName(name: string) {
 
 // Qualified names describe the public hierarchy. A source folder can contain
 // declarations for several namespaces and extensions to unrelated types.
-export function catalog(entries: Entry[]) {
+export function catalog(entries: Entry[], errors: Set<string>) {
     const declarations = new Map(entries.map(entry => [entry.name, entry]));
     const pages = new Map<string, Section>();
     function section(name: string): Section {
@@ -167,7 +207,7 @@ export function catalog(entries: Entry[]) {
     for (const { name, kind } of entries) {
         if (!/^[\w]+(?:\.[\w]+)+$/.test(name)) throw new Error(`Invalid qualified symbol: ${name}`);
         // These declarations need pages even without qualified child entries.
-        const standalone = kind === "trait" || kind === "service" || kind === "bundle";
+        const standalone = kind === "trait" || kind === "service" || kind === "bundle" || errors.has(name);
         section(standalone ? name : name.slice(0, name.lastIndexOf(".")));
     }
     for (const entry of entries) {

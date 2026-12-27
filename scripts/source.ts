@@ -1,4 +1,4 @@
-import { shortName, type Entry } from "./reference";
+import type { Entry } from "./reference";
 
 // 'blood show' supplies the file, but no original line offsets. Read the
 // matching release once, keeping only the standard library in the local cache.
@@ -67,7 +67,7 @@ export async function sourceIndex(entries: Entry[], version: string) {
             lines.set(entry.name, match.line);
             namespaces.set(entry.name, match.namespace);
             if (match.prelude) {
-                const alias = shortName(entry.name);
+                const alias = entry.name.split(".").at(-1)!;
                 prelude.set(alias, prelude.has(alias) ? null : entry.name);
             }
         }
@@ -75,4 +75,26 @@ export async function sourceIndex(entries: Entry[], version: string) {
         console.warn(`Blood ${version} source locations unavailable (${error}). Using file links.`);
     }
     return { lines, namespaces, prelude };
+}
+
+// The exported path and source namespace may differ (e.g. std.rt functions in std.sync).
+// Avoid a global short-name lookup: e.g. several modules define Options.
+export function resolveName(source: Awaited<ReturnType<typeof sourceIndex>>, symbols: ReadonlyMap<string, unknown>,
+    owner: string, word: string, signatureOnly: boolean) {
+    const parts = owner.split(".");
+    parts.pop();
+    const candidates = [word];
+    if (!signatureOnly) candidates.push(owner + "." + word);
+    const namespace = source.namespaces.get(owner) ?? source.namespaces.get(parts.join("."));
+    // A declaration can be exported under a different path from its lexical namespace.
+    if (namespace) candidates.push(namespace + "." + word);
+    while (parts.length) {
+        candidates.push(parts.join(".") + "." + word);
+        parts.pop();
+    }
+    const [alias, ...rest] = word.split(".");
+    const exported = source.prelude.get(alias);
+    if (exported) candidates.push([exported, ...rest].join("."));
+    candidates.push("std." + word);
+    return candidates.find(n => symbols.has(n));
 }

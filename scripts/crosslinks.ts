@@ -1,5 +1,5 @@
-import { memberAnchor, shortName, type Entry, type Section } from "./reference";
-import type { sourceIndex } from "./source";
+import { parameters, memberAnchor, shortName, type Entry, type Section } from "./reference";
+import { resolveName, type sourceIndex } from "./source";
 import type { CodeLink } from "./shiki";
 
 const signatureKinds = new Set(["const", "struct", "enum", "refined", "trait", "service", "layer", "bundle"]);
@@ -71,25 +71,8 @@ export function crosslinks(sections: Map<string, Section>, source: Awaited<Retur
         return { title, href: "../" + paths.get(title) };
     }
 
-    // The exported path and source namespace may differ (e.g. std.rt functions in std.sync).
-    // Avoid a global short-name lookup: e.g. several modules define Options.
     function resolve(entry: Pick<Entry, "name">, word: string, signatureOnly: boolean) {
-        const parts = entry.name.split(".");
-        parts.pop();
-        const candidates = [word];
-        if (!signatureOnly) candidates.push(entry.name + "." + word);
-        const namespace = source.namespaces.get(entry.name) ?? source.namespaces.get(parts.join("."));
-        // A declaration can be exported under a different path from its lexical namespace.
-        if (namespace) candidates.push(namespace + "." + word);
-        while (parts.length) {
-            candidates.push(parts.join(".") + "." + word);
-            parts.pop();
-        }
-        const [alias, ...rest] = word.split(".");
-        const exported = source.prelude.get(alias);
-        if (exported) candidates.push([exported, ...rest].join("."));
-        candidates.push("std." + word);
-        const name = candidates.find(n => paths.has(n));
+        const name = resolveName(source, paths, entry.name, word, signatureOnly);
         if (!name || name === entry.name || (signatureOnly && !signatureNames.has(name))) return;
         return { title: name, href: "../" + paths.get(name) };
     }
@@ -167,19 +150,6 @@ export function traitImplementations(entries: Entry[], impls: Map<string, Set<st
         }
     }
     return index;
-}
-
-// Callback parameters can contain their own parentheses and effects.
-function parameters(sig: string) {
-    const start = sig.indexOf("(");
-    if (start < 0) return;
-    let end = start + 1, depth = 1;
-    while (end < sig.length && depth) {
-        const char = sig[end++];
-        if (char === "(") depth++;
-        if (char === ")") depth--;
-    }
-    if (!depth) return { start, end };
 }
 
 // Local layers already have declarations on their service page. Link other
