@@ -1,4 +1,4 @@
-import { createHighlighter } from "shiki";
+import { createHighlighter, splitTokens, type ShikiTransformer } from "shiki";
 
 async function loadGrammar(version: string) {
     if (!/^[\w.+-]+$/.test(version)) throw new Error("Invalid Blood version");
@@ -27,15 +27,45 @@ export async function bloodHighlighter(version: string) {
         console.warn(`Blood ${version} highlighting unavailable (${error.message}). Using plain code.`);
     });
     return {
-        render(code: string) {
+        render(code: string, links: CodeLink[] = []) {
             if (!highlighter) return Bun.escapeHTML(code);
             const html = highlighter.codeToHtml(code, {
                 lang: "blood",
                 themes: { light: "github-light", dark: "github-dark" },
                 structure: "inline",
+                transformers: links.length ? [linkTokens(links)] : [],
             });
             return html.replaceAll("<br>", "\n");
         },
         dispose() { highlighter?.dispose(); },
+    };
+}
+
+export type CodeLink = { start: number; end: number; href: string; title: string };
+
+// Shiki can split a qualified name across several spans, or include spaces
+// and punctuation in a span. Wrap only the requested range in a single link.
+function linkTokens(links: CodeLink[]): ShikiTransformer {
+    const boundaries = new Map<number, number>();
+    return {
+        tokens(tokens) {
+            return splitTokens(tokens, links.flatMap(({ start, end }) => [start, end]));
+        },
+        span(_node, _line, _col, _parent, token) {
+            const index = this.root.children.length;
+            boundaries.set(token.offset, index);
+            boundaries.set(token.offset + token.content.length, index + 1);
+        },
+        root(root) {
+            // Inline Shiki output is a flat list of spans. Work backwards so
+            // replacing several spans with one anchor preserves earlier indexes.
+            for (const { start, end, href, title } of links.toReversed()) {
+                const from = boundaries.get(start);
+                const to = boundaries.get(end);
+                if (from === undefined || to === undefined) continue;
+                const children = root.children.slice(from, to).filter(node => node.type === "element");
+                root.children.splice(from, to - from, { type: "element", tagName: "a", properties: { href, title }, children });
+            }
+        },
     };
 }

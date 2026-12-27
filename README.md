@@ -64,7 +64,13 @@ Qualified names determine the module hierarchy. Types with members get their
 own pages. Groups follow the compiler's declaration kinds. As described in
 `blood guide language`, a function `T.f` with a first parameter of type `T`
 is listed as a method.
-Each entry links to its source file in the corresponding Blood release.
+
+Type references in signatures and symbol references in comments link to the
+generated API pages. The first build downloads the matching GitHub release
+source archive and caches the standard library in `.cache/blood/<version>/std.json`.
+Source links jump to the declaration when it can be located unambiguously.
+Generated implementations and builds without source files link to the file.
+
 When upstream provides no comment, the entry shows just the signature and link.
 Bun renders the reference as static HTML in `generated/api/`. mdBook copies it
 to `book/api/` alongside the guide. Run `just generate` after editing the

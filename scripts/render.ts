@@ -1,3 +1,5 @@
+import { crosslinks } from "./crosslinks";
+import { sourceLines } from "./source";
 import { join } from "node:path";
 import { extract, catalog, category, shortName, type Entry, type Section } from "./reference";
 import { bloodHighlighter } from "./shiki";
@@ -9,6 +11,8 @@ const entries = await extract();
 const highlighter = await bloodHighlighter(version);
 
 const sections = catalog(entries);
+const links = crosslinks(sections);
+const lines = await sourceLines(entries, version);
 const kinds = new Map([
     ["module", ["Module", "Modules"]], ["struct", ["Struct", "Structs"]],
     ["enum", ["Enum", "Enums"]], ["refined", ["Refined type", "Refined types"]],
@@ -28,17 +32,13 @@ function groupEntries(section: Section) {
     return [...groups].filter(([, items]) => items.length);
 }
 
-function documentation(entry: Entry) {
-    const text = entry.doc.replace(/\[\[([\w.]+)\]\]/g, "`$1`");
-    return Bun.markdown.html(text, { noHtmlBlocks: true, noHtmlSpans: true });
-}
-
 function declaration(entry: Entry) {
-    const source = `https://github.com/anomalyco/blood/blob/v${version}/${entry.file}`;
+    const line = lines.get(entry.name);
+    const source = `https://github.com/anomalyco/blood/blob/v${version}/${entry.file}` + (line ? `#L${line}` : "");
     return `<div class="signature">
-        <pre><code class="language-blood">${highlighter.render(entry.sig)}</code></pre>
+        <pre><code class="language-blood">${highlighter.render(entry.sig, links.signature(entry))}</code></pre>
         <a href="${escape(source)}" title="${escape(entry.file)}">Source</a>
-    </div>${documentation(entry)}`;
+    </div>${links.documentation(entry)}`;
 }
 
 function row(section: Section, link: string) {
@@ -150,15 +150,13 @@ async function writePage(section?: Section) {
 </body></html>\n`);
 }
 
-const search: string[][] = [];
+const search = [...links.paths];
 await writePage();
 for (const section of sections.values()) {
-    search.push([section.name, section.path]);
-    for (const entry of section.members) search.push([entry.name, section.path + "#" + shortName(entry.name)]);
     await writePage(section);
 }
 highlighter.dispose();
 await Bun.write(join(out, "reference.css"), Bun.file("theme/reference/reference.css"));
 const script = await Bun.file("theme/reference/reference.js").text();
 await Bun.write(join(out, "reference.js"), `const symbols = ${JSON.stringify(search)};\n${script}`);
-console.log(`Rendered ${entries.length} standard library entries on ${sections.size} pages.`);
+console.log(`Rendered ${entries.length} standard library entries on ${sections.size} pages with ${lines.size} source lines.`);

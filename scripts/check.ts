@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { sourceLines } from "./source";
 import { chromium } from "playwright";
 import { extract, catalog, category } from "./reference";
 
@@ -10,6 +11,8 @@ const chapters: string[] = topics.map((topic: { id: string }) => topic.id);
 assert(chapters.length > 0, "Blood returned no topics");
 const entries = await extract();
 const sections = catalog(entries);
+const lines = await sourceLines(entries, tag.slice(1));
+assert(lines.has("std.Vec.push"), "Missing tagged source for std.Vec.push");
 const references = new Map([...sections.values()].map(s => ["api/" + s.path.slice(0, -5), s]));
 assert.equal(category(entries.find(e => e.name === "std.Vec.push")!, "std.Vec"), "method");
 assert.equal(category(entries.find(e => e.name === "std.Vec.new")!, "std.Vec"), "fn");
@@ -79,7 +82,7 @@ try {
                 links: [...doc.querySelectorAll("a[href]")].map(a => a.getAttribute("href")!),
                 signatures: code.map(e => e.textContent),
                 highlighted: code.every(e => e.querySelector("span[style]")),
-                sources: [...doc.querySelectorAll(".signature a")].map(a => a.getAttribute("href")),
+                sources: [...doc.querySelectorAll(".signature > a")].map(a => a.getAttribute("href")),
             };
         }, html);
         anchors.set(url, new Set(data.anchors));
@@ -91,7 +94,10 @@ try {
         assert(data.highlighted, `Missing highlighting in ${id}`);
         const expected = section.declaration ? [section.declaration, ...section.members] : section.members;
         assert.deepEqual(data.signatures.sort(), expected.map(e => e.sig).sort(), `Signatures changed in ${id}`);
-        assert.deepEqual(data.sources.sort(), expected.map(e => `https://github.com/anomalyco/blood/blob/${tag}/${e.file}`).sort());
+        assert.deepEqual(data.sources.sort(), expected.map(e => {
+            const line = lines.get(e.name);
+            return `https://github.com/anomalyco/blood/blob/${tag}/${e.file}` + (line ? `#L${line}` : "");
+        }).sort());
         signatures += expected.length;
     }
     for (const id of [...pages, "THIRD-PARTY-NOTICES", "index", "print"]) {
@@ -171,6 +177,14 @@ try {
     await page.locator("input[type=search]").fill("std.Vec.push");
     await page.getByRole("link", { name: "std.Vec.push", exact: true }).click();
     await page.waitForURL(base + "api/std/vec.html#push");
+    const receiver = page.locator('#push code a[title="std.Vec"]');
+    assert.equal(await receiver.textContent(), "std.Vec");
+    await page.goto(base + "api/std/map.html");
+    await page.locator('main p a[title="std.Map.remove"]').first().click();
+    await page.waitForURL(base + "api/std/map.html#remove");
+    await page.locator('#get code a[title="std.Eq"]').first().click();
+    await page.waitForURL(base + "api/std/index.html#Eq");
+    await page.goto(base + "api/std/vec.html#push");
     const picker = page.getByLabel("Color theme");
     const choose = (name: string) => picker.getByRole("button", { name, exact: true }).click();
     const selected = () => picker.locator('[aria-pressed="true"]').getAttribute("aria-label");
@@ -213,7 +227,7 @@ try {
     await page.emulateMedia({ colorScheme: "light" });
     await page.waitForSelector("html.light");
     assert.deepEqual(errors, []);
-    console.log(`Checked ${chapters.length} chapters, ${examples} examples, ${signatures} API signatures, ${links.size} internal links and search.`);
+    console.log(`Checked ${chapters.length} chapters, ${examples} examples, ${signatures} API signatures, ${lines.size} source locations, ${links.size} internal links and search.`);
 } finally {
     await browser.close();
 }

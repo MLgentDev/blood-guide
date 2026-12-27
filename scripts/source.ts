@@ -1,0 +1,66 @@
+import type { Entry } from "./reference";
+
+// 'blood show' supplies the file, but no original line offsets. Read the
+// matching release once, keeping only the standard library in the local cache.
+async function sources(version: string): Promise<Record<string, string>> {
+    if (!/^[\w.+-]+$/.test(version)) throw new Error("Invalid Blood version");
+    const cache = Bun.file(`.cache/blood/${version}/std.json`);
+    if (await cache.exists()) return cache.json();
+    const response = await fetch(`https://codeload.github.com/anomalyco/blood/tar.gz/refs/tags/v${version}`, {
+        signal: AbortSignal.timeout(60000),
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const archive = new Bun.Archive(await response.arrayBuffer());
+    const files = await archive.files("*/std/**/*.blood");
+    const texts: Record<string, string> = {};
+    for (const [path, file] of files) {
+        texts[path.slice(path.indexOf("/") + 1)] = await file.text();
+    }
+    if (!Object.keys(texts).length) throw new Error("No standard library sources in release");
+    await Bun.write(cache, JSON.stringify(texts));
+    return texts;
+}
+
+const normalizeImpl = (sig: string) => sig.replace(/r#|\b(?:\w+\.)+|\s+/g, "");
+
+function indexFile(source: string) {
+    const lines = new Map<string, number>();
+    function add(name: string, line: number) {
+        // Never guess between two declarations with the same spelling.
+        lines.set(name, lines.has(name) ? 0 : line);
+    }
+    let namespace = "";
+    for (const [i, raw] of source.split("\n").entries()) {
+        const line = raw.replaceAll("r#", "");
+        const scope = line.match(/^namespace\s+([\w.]+)/);
+        if (scope) namespace = scope[1];
+        if (/^impl\b/.test(line)) {
+            add(normalizeImpl(line.split("{")[0]), i + 1);
+            continue;
+        }
+        const match = line.match(/^(?:@\w+(?:\([^)]*\))?\s+|\w+\s+)*(?:fn|enum|trait|type|struct|service|layer|const)\s+([\w.]+)/);
+        if (!match) continue;
+        const name = match[1];
+        if (name.includes(".")) add(name, i + 1);
+        if (namespace) add(namespace + "." + name, i + 1);
+    }
+    return lines;
+}
+
+export async function sourceLines(entries: Entry[], version: string) {
+    const locations = new Map<string, number>();
+    try {
+        const files = await sources(version);
+        const indexes = new Map<string, Map<string, number>>();
+        for (const entry of entries) {
+            if (!files[entry.file]) continue;
+            if (!indexes.has(entry.file)) indexes.set(entry.file, indexFile(files[entry.file]));
+            const key = entry.kind === "impl" ? normalizeImpl(entry.sig) : entry.name;
+            const line = indexes.get(entry.file)!.get(key);
+            if (line) locations.set(entry.name, line);
+        }
+    } catch (error) {
+        console.warn(`Blood ${version} source locations unavailable (${error}). Using file links.`);
+    }
+    return locations;
+}
