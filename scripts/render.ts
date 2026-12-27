@@ -1,5 +1,5 @@
 import { crosslinks } from "./crosslinks";
-import { sourceLines } from "./source";
+import { sourceIndex } from "./source";
 import { join } from "node:path";
 import { extract, catalog, category, shortName, type Entry, type Member, type Section } from "./reference";
 import { bloodHighlighter } from "./shiki";
@@ -11,8 +11,9 @@ const entries = await extract();
 const highlighter = await bloodHighlighter(version);
 
 const sections = catalog(entries);
-const links = crosslinks(sections);
-const lines = await sourceLines(entries, version);
+const source = await sourceIndex(entries, version);
+const links = crosslinks(sections, source);
+const { lines } = source;
 const kinds = new Map([
     ["variant", ["Variant", "Variants"]], ["operation", ["Operation", "Operations"]],
     ["module", ["Module", "Modules"]], ["struct", ["Struct", "Structs"]],

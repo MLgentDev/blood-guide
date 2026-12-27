@@ -1,4 +1,4 @@
-import type { Entry } from "./reference";
+import { shortName, type Entry } from "./reference";
 
 // 'blood show' supplies the file, but no original line offsets. Read the
 // matching release once, keeping only the standard library in the local cache.
@@ -24,13 +24,17 @@ async function sources(version: string): Promise<Record<string, string>> {
 const normalizeImpl = (sig: string) => sig.replace(/r#|\b(?:\w+\.)+|\s+/g, "");
 
 function indexFile(source: string) {
-    const lines = new Map<string, number>();
+    const lines = new Map<string, { line: number; namespace: string; prelude: boolean } | null>();
+    const rows = source.split("\n");
     function add(name: string, line: number) {
         // Never guess between two declarations with the same spelling.
-        lines.set(name, lines.has(name) ? 0 : line);
+        let start = line - 1;
+        while (start > 0 && rows[start - 1].startsWith("@")) start--;
+        const prelude = rows.slice(start, line).some(row => /^@prelude\b/.test(row));
+        lines.set(name, lines.has(name) ? null : { line, namespace, prelude });
     }
     let namespace = "";
-    for (const [i, raw] of source.split("\n").entries()) {
+    for (const [i, raw] of rows.entries()) {
         const line = raw.replaceAll("r#", "");
         const scope = line.match(/^namespace\s+([\w.]+)/);
         if (scope) namespace = scope[1];
@@ -47,20 +51,28 @@ function indexFile(source: string) {
     return lines;
 }
 
-export async function sourceLines(entries: Entry[], version: string) {
-    const locations = new Map<string, number>();
+export async function sourceIndex(entries: Entry[], version: string) {
+    const lines = new Map<string, number>();
+    const namespaces = new Map<string, string>();
+    const prelude = new Map<string, string | null>();
     try {
         const files = await sources(version);
-        const indexes = new Map<string, Map<string, number>>();
+        const indexes = new Map<string, ReturnType<typeof indexFile>>();
         for (const entry of entries) {
             if (!files[entry.file]) continue;
             if (!indexes.has(entry.file)) indexes.set(entry.file, indexFile(files[entry.file]));
             const key = entry.kind === "impl" ? normalizeImpl(entry.sig) : entry.name;
-            const line = indexes.get(entry.file)!.get(key);
-            if (line) locations.set(entry.name, line);
+            const match = indexes.get(entry.file)!.get(key);
+            if (!match) continue;
+            lines.set(entry.name, match.line);
+            namespaces.set(entry.name, match.namespace);
+            if (match.prelude) {
+                const alias = shortName(entry.name);
+                prelude.set(alias, prelude.has(alias) ? null : entry.name);
+            }
         }
     } catch (error) {
         console.warn(`Blood ${version} source locations unavailable (${error}). Using file links.`);
     }
-    return locations;
+    return { lines, namespaces, prelude };
 }

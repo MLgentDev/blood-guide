@@ -10,7 +10,7 @@ create-missing = false
 preferred-dark-theme = "coal"
 git-repository-url = "https://github.com/MLgentDev/blood-guide"
 additional-css = ["theme/code.css", "theme/shared/navigation.css"]
-additional-js = ["theme/shared/navigation.js"]
+additional-js = ["theme/shared/navigation.js", "theme/tables.js"]
 
 [preprocessor.blood-highlight]
 command = "bun scripts/highlight.ts"

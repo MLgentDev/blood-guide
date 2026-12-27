@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { sourceLines } from "./source";
+import { crosslinks } from "./crosslinks";
+import { sourceIndex } from "./source";
 import { chromium } from "playwright";
 import { extract, catalog, category } from "./reference";
 
@@ -12,7 +13,19 @@ assert(chapters.length > 0, "Blood returned no topics");
 const entries = await extract();
 const sections = catalog(entries);
 const members = entries.flatMap(e => e.members);
-const lines = await sourceLines(entries, tag.slice(1));
+const source = await sourceIndex(entries, tag.slice(1));
+const { lines } = source;
+const resolver = crosslinks(sections, source);
+const probe = (name: string, sig: string) => resolver.signature({ name, sig }).map(link => link.title);
+assert.deepEqual(probe("external.example", "Shared<Mutex<Atomic<u64>>>"), [
+    "std.sync.Shared", "std.sync.Mutex", "std.sync.Atomic",
+]);
+assert.deepEqual(probe("std.arena.example", "Arena<Id, T>"), ["std.arena.Arena"]);
+assert.deepEqual(probe("external.example", "Options"), []);
+assert.deepEqual(probe("std.NonMaxU16", "std.u16.MAX"), ["std.u16.MAX"]);
+assert.match(resolver.documentation({ name: "std.os.term_poll", doc: "[[enter_blocking]]" }), /title="std.rt.enter_blocking"/);
+assert.match(resolver.documentation({ name: "std.sys.AtomicFile", doc: "[[commit]]" }), /title="std.sys.AtomicFile.commit"/);
+assert.equal(resolver.documentation({ name: "std.Map.get", doc: "[[seek]]" }).includes("<a "), false);
 assert(lines.has("std.Vec.push"), "Missing tagged source for std.Vec.push");
 const references = new Map([...sections.values()].map(s => ["api/" + s.path.slice(0, -5), s]));
 assert.equal(category(entries.find(e => e.name === "std.Vec.push")!, "std.Vec"), "method");
@@ -156,6 +169,20 @@ try {
                 assert.equal(await release.textContent(), tag);
                 await release.click({ trial: true, timeout: 3000 });
             }
+            const tablesFit = await page.locator("main .table-wrapper").evaluateAll(wrappers =>
+                wrappers.every(el => el.scrollWidth <= el.clientWidth + 1));
+            assert(tablesFit, `Table overflow in ${id} at ${width}px`);
+            const labelsMatch = await page.locator("main table.stackable").evaluateAll(tables =>
+                tables.every(table => {
+                    const headers = [...table.querySelectorAll("thead th")];
+                    const stacked = table.parentElement!.clientWidth <= 600;
+                    return [...table.querySelectorAll("tbody td")].every(cell => {
+                        const label = cell.querySelector(".cell-label");
+                        return label?.textContent === headers[(cell as HTMLTableCellElement).cellIndex].textContent &&
+                            Boolean(label?.getClientRects().length) === stacked;
+                    });
+                }));
+            assert(labelsMatch, `Incorrect table labels in ${id} at ${width}px`);
             const fits = await page.evaluate(() =>
                 document.documentElement.scrollWidth <= innerWidth &&
                 [...document.querySelectorAll("main pre code")].every(e => e.scrollWidth <= e.clientWidth + 1));

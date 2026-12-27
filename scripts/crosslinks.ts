@@ -1,19 +1,20 @@
 import { shortName, type Entry, type Section } from "./reference";
+import type { sourceIndex } from "./source";
 import type { CodeLink } from "./shiki";
 
-const types = new Set(["struct", "enum", "refined", "trait", "service", "layer", "bundle"]);
+const signatureKinds = new Set(["const", "struct", "enum", "refined", "trait", "service", "layer", "bundle"]);
 const identifier = /\b[A-Za-z_]\w*(?:\.\w+)*/g;
 
-export function crosslinks(sections: Map<string, Section>) {
+export function crosslinks(sections: Map<string, Section>, source: Awaited<ReturnType<typeof sourceIndex>>) {
     const paths = new Map<string, string>();
-    const typeNames = new Set<string>();
+    const signatureNames = new Set<string>();
     function register(name: string, path: string) {
         if (paths.has(name)) throw new Error(`Duplicate API symbol: ${name}`);
         paths.set(name, path);
     }
     function registerEntry(entry: Entry, path: string) {
         register(entry.name, path);
-        if (types.has(entry.kind)) typeNames.add(entry.name);
+        if (signatureKinds.has(entry.kind)) signatureNames.add(entry.name);
         for (const member of entry.members) {
             const separator = path.includes("#") ? "." : "#";
             register(member.name, path + separator + shortName(member.name));
@@ -25,19 +26,25 @@ export function crosslinks(sections: Map<string, Section>) {
         for (const entry of section.members) registerEntry(entry, section.path + "#" + shortName(entry.name));
     }
 
-    // Prefer exact names, then enclosing namespaces and the standard prelude.
+    // The exported path and source namespace may differ (e.g. std.rt functions in std.sync).
     // Avoid a global short-name lookup: e.g. several modules define Options.
-    function resolve(entry: Pick<Entry, "name">, word: string, typeOnly: boolean) {
+    function resolve(entry: Pick<Entry, "name">, word: string, signatureOnly: boolean) {
         const parts = entry.name.split(".");
         parts.pop();
         const candidates = [word];
+        if (!signatureOnly) candidates.push(entry.name + "." + word);
+        const namespace = source.namespaces.get(entry.name) ?? source.namespaces.get(parts.join("."));
         while (parts.length) {
             candidates.push(parts.join(".") + "." + word);
             parts.pop();
         }
+        if (namespace) candidates.push(namespace + "." + word);
+        const [alias, ...rest] = word.split(".");
+        const exported = source.prelude.get(alias);
+        if (exported) candidates.push([exported, ...rest].join("."));
         candidates.push("std." + word);
         const name = candidates.find(n => paths.has(n));
-        if (!name || name === entry.name || (typeOnly && !typeNames.has(name))) return;
+        if (!name || name === entry.name || (signatureOnly && !signatureNames.has(name))) return;
         return { title: name, href: "../" + paths.get(name) };
     }
 
