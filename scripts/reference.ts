@@ -98,20 +98,21 @@ export async function extract() {
         const sections = catalog(entries);
         const types = [...sections.values()].filter(s =>
             s.declaration && ["struct", "enum", "refined"].includes(s.declaration.kind)).map(s => s.name);
-        async function references(edge: "types" | "impls", kind: "fn" | "impl") {
+        const traits = entries.filter(e => e.kind === "trait").map(e => e.name);
+        async function references(targets: string[], edge: "types" | "impls", kind: "fn" | "impl") {
             const callers = new Map<string, Set<string>>();
-            if (!types.length) return callers;
+            if (!targets.length) return callers;
             type Usage = { target: string; callers: { kind: string; name: string }[] };
-            const result = await Bun.$`blood show --json --callers --kind ${edge} ${types}`.cwd(dir).json();
+            const result = await Bun.$`blood show --json --callers --kind ${edge} ${targets}`.cwd(dir).json();
             const items: Usage[] = result.items ?? [result];
             for (const { target, callers: uses } of items) {
                 callers.set(target, new Set(uses.filter(c => c.kind === kind).map(c => c.name)));
             }
-            if (types.some(name => !callers.has(name))) throw new Error(`Incomplete Blood ${edge} references`);
+            if (targets.some(name => !callers.has(name))) throw new Error(`Incomplete Blood ${edge} references`);
             return callers;
         }
-        const callers = await references("types", "fn");
-        const impls = await references("impls", "impl");
+        const callers = await references(types, "types", "fn");
+        const impls = await references([...types, ...traits], "impls", "impl");
         return { entries, sections, callers, impls };
     } finally {
         await rm(dir, { recursive: true, force: true });

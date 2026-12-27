@@ -67,6 +67,11 @@ type immediately after `for` in each signature. For example, `Vec<u8>` appears
 on the `Vec` page with its specialization intact. Each signature links to the
 original declaration.
 
+Trait pages use the same lookup for **Implementors**. The generator matches
+the trait before `for`, skipping its generic arguments and ignoring bounds.
+Only explicit public implementations appear. Lists longer than ten entries
+include a **Show all** control.
+
 Type references in signatures and symbol references in comments link to the
 generated API pages. Built-in types link to their standard library modules.
 For example, `str` links to `std.text` and `[T]` links to `std.slice`.

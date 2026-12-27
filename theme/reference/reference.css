@@ -149,7 +149,7 @@ article .symbol-heading { margin: 0 0 .6em; }
 
 .related { margin-top: 2em; }
 .related > summary { font-size: 1.25em; font-weight: 600; }
-.trait-implementations code { white-space: pre-wrap; }
+.related code { white-space: pre-wrap; }
 .related h3 { font-size: 1em; margin: 1.4em 0 .4em; }
 .related ul { padding: 0; margin: 0; list-style: none; }
 .related li { padding-block: .3em; font: var(--code-font-size) var(--mono-font); overflow-wrap: anywhere; }

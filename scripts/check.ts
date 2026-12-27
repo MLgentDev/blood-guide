@@ -57,6 +57,10 @@ const vecImpls = implementations.get("std.Vec")!.map(entry => entry.name);
 assert(vecImpls.includes("std.Eq_for_Vec"));
 assert(vecImpls.includes("std.crypto.Wipe_for_Vec_u8"));
 assert(!vecImpls.includes("bind.Pack_for_Map"));
+const eqImpls = implementations.get("std.Eq")!;
+assert(eqImpls.some(e => e.name === "std.Eq_for_Vec"));
+assert(!eqImpls.some(e => e.name === "bind.Pack_for_Map"));
+assert(implementations.get("std.Iter")?.some(e => e.sig.includes("std.Iter<(u64, std.text.Char)>")));
 const usages = usedBy(sections, callers, resolver);
 assert(usages.get("std.Result")?.returns.has("std.Option.ok_or"));
 assert(usages.get("std.Vec")?.parameters.has("std.arena.Arena.from_vec"));
@@ -176,8 +180,8 @@ try {
             return {
                 title: doc.querySelector("main h1")?.textContent,
                 shortcuts: [...doc.querySelectorAll(".section-links a")].map(a => a.getAttribute("href")),
-                implCount: doc.querySelector("#trait-implementations small")?.textContent,
-                implLinks: [...doc.querySelectorAll(".trait-implementations a")].map(a =>
+                implCount: doc.querySelector("#trait-implementations small, #implementors small")?.textContent,
+                implLinks: [...doc.querySelectorAll(".trait-implementations a, .implementors a")].map(a =>
                     [a.textContent, a.getAttribute("href")]),
                 usageCount: doc.querySelector("#used-by small")?.textContent,
                 usages: [...doc.querySelectorAll(".used-by section")].map(group => ({
@@ -214,11 +218,13 @@ try {
             assert(data.links.includes("../../language.html#types--ownership"));
             assert(data.anchors.includes("std" + scalar));
         } else assert(data.title?.includes(section.name), `Unexpected reference page: ${id}`);
-        const traits = implementations.get(section.name) ?? [];
-        assert.equal(data.implCount, traits.length ? `(${traits.length})` : undefined, id);
-        assert.deepEqual(data.implLinks, traits.map(e => [e.sig, "../" + resolver.paths.get(e.name)]), id);
+        const implEntries = implementations.get(section.name) ?? [];
+        const isTrait = section.declaration?.kind === "trait";
+        assert.equal(data.implCount, implEntries.length ? `(${implEntries.length})` : undefined, id);
+        assert.deepEqual(data.implLinks, implEntries.map(e => [e.sig, "../" + resolver.paths.get(e.name)]), id);
         const usage = usages.get(section.name);
-        assert.equal(data.shortcuts.includes("#trait-implementations"), traits.length > 0, id);
+        assert.equal(data.shortcuts.includes("#trait-implementations"), !isTrait && implEntries.length > 0, id);
+        assert.equal(data.shortcuts.includes("#implementors"), isTrait && implEntries.length > 0, id);
         assert.equal(data.shortcuts.includes("#used-by"), !!usage, id);
         const count = usage && new Set([...usage.parameters, ...usage.returns]).size;
         assert.equal(data.usageCount, count ? `(${count})` : undefined, id);
@@ -529,6 +535,20 @@ try {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.locator('#get code a[title="std.Eq"]').first().click();
     await page.waitForURL(base + "api/std/eq.html");
+    const implementors = page.locator(".implementors");
+    assert.equal(await implementors.getAttribute("open"), null);
+    await page.locator('.section-links a[href="#implementors"]').click();
+    await page.waitForURL(base + "api/std/eq.html#implementors");
+    assert.equal(await implementors.locator("a:visible").count(), 10);
+    await implementors.getByText("Show all", { exact: false }).click();
+    assert.equal(await implementors.locator("a:visible").count(), eqImpls.length);
+    assert(await implementors.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    await implementors.getByText("Show less").click();
+    assert.equal(await implementors.locator("a:visible").count(), 10);
+    await page.goto(base + "api/std/iter-trait.html#implementors");
+    assert.equal(await implementors.locator(".more-uses").count(), 0);
+    await implementors.locator('a[href="../std/index.html#Iter_u64_for_Range"]').click();
+    await page.waitForURL(base + "api/std/index.html#Iter_u64_for_Range");
     await page.goto(base + "api/std/vec.html#push");
     await checkHeaderSearch();
     for (const id of ["trait-implementations", "used-by"]) {

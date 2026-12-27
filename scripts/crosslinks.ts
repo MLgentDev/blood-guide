@@ -129,8 +129,8 @@ export function crosslinks(sections: Map<string, Section>, source: Awaited<Retur
     return { paths, fieldPaths, signature, documentation };
 }
 
-// Blood also reports impls that mention the type in bounds or method bodies.
-// Only the outer type immediately following "for" receives the implementation.
+// Blood's impl edges also include bounds and method bodies. Match only the
+// outer trait and type in "impl<bounds> Trait<arguments> for Type<arguments>".
 export function traitImplementations(entries: Entry[], impls: Map<string, Set<string>>,
     links: ReturnType<typeof crosslinks>) {
     const index = new Map<string, Entry[]>();
@@ -138,11 +138,24 @@ export function traitImplementations(entries: Entry[], impls: Map<string, Set<st
         if (entry.kind !== "impl") continue;
         const target = /\bfor\s+/.exec(entry.sig);
         if (!target) continue;
-        const type = links.signature(entry).find(link => link.start === target.index + target[0].length);
-        if (!type || !impls.get(type.title)?.has(entry.name)) continue;
-        const list = index.get(type.title) ?? [];
-        list.push(entry);
-        index.set(type.title, list);
+        const typeStart = target.index + target[0].length;
+        // Walk past trait arguments such as Iter<(u64, std.text.Char)>.
+        let traitEnd = entry.sig.slice(0, target.index).trimEnd().length;
+        if (entry.sig[traitEnd - 1] === ">") {
+            let depth = 0;
+            do {
+                const char = entry.sig[--traitEnd];
+                if (char === ">" && entry.sig[traitEnd - 1] !== "-") depth++;
+                if (char === "<") depth--;
+            } while (traitEnd && depth);
+        }
+        for (const { title, start, end } of links.signature(entry)) {
+            if (start !== typeStart && end !== traitEnd) continue;
+            if (!impls.get(title)?.has(entry.name)) continue;
+            const list = index.get(title) ?? [];
+            list.push(entry);
+            index.set(title, list);
+        }
     }
     return index;
 }

@@ -106,15 +106,19 @@ function breadcrumbs(section: Section) {
     return `<nav class="breadcrumbs" aria-label="Breadcrumb"><ol>${items.join("")}</ol></nav>`;
 }
 
+function previewList(items: string[]) {
+    const more = items.length > 10 ? `<details class="more-uses">
+        <summary><span>Show all (${items.length})</span><span>Show less</span></summary>
+        <ul>${items.slice(10).join("")}</ul></details>` : "";
+    return `<ul>${items.slice(0, 10).join("")}</ul>${more}`;
+}
+
 function usageGroup(label: string, names: Set<string>) {
     if (!names.size) return "";
     const items = [...names].sort().map(name =>
         `<li><a href="../${links.paths.get(name)}">${escape(name)}</a></li>`);
-    const more = items.length > 10 ? `<details class="more-uses">
-        <summary><span>Show all (${items.length})</span><span>Show less</span></summary>
-        <ul>${items.slice(10).join("")}</ul></details>` : "";
     return `<section><h3>${label} <small>${items.length}</small></h3>
-        <ul>${items.slice(0, 10).join("")}</ul>${more}</section>`;
+        ${previewList(items)}</section>`;
 }
 
 function usagePanel(usage: Usage) {
@@ -138,10 +142,13 @@ function sectionPage(section: Section) {
     }
     if (section.declaration) body += declaration(section.declaration);
     const groups = groupEntries(section);
-    const traits = implementations.get(section.name);
+    const implsForPage = implementations.get(section.name);
+    const isTrait = kind === "trait";
+    const implId = isTrait ? "implementors" : "trait-implementations";
+    const implLabel = isTrait ? "Implementors" : "Trait Implementations";
     const usage = usages.get(section.name);
     const related: string[] = [];
-    if (traits) related.push('<a href="#trait-implementations">Trait Implementations</a>');
+    if (implsForPage) related.push(`<a href="#${implId}">${implLabel}</a>`);
     if (usage) related.push('<a href="#used-by">Used by</a>');
     if (groups.length > 1 || related.length) {
         const shortcuts = groups.map(([key]) =>
@@ -169,11 +176,11 @@ function sectionPage(section: Section) {
         nav += sidebarGroup(key, label, items.length, itemsNav);
     }
     for (const link of related) nav += `<li class="chapter-item">${link}</li>`;
-    if (traits) {
-        const items = traits.map(entry => `<li><a href="../${links.paths.get(entry.name)}"><code class="language-blood">${highlighter.render(entry.sig)}</code></a></li>`);
-        body += `<details class="related trait-implementations">
-            <summary id="trait-implementations">Trait Implementations <small>(${traits.length})</small></summary>
-            <ul>${items.join("")}</ul>
+    if (implsForPage) {
+        const items = implsForPage.map(entry => `<li><a href="../${links.paths.get(entry.name)}"><code class="language-blood">${highlighter.render(entry.sig)}</code></a></li>`);
+        body += `<details class="related ${implId}">
+            <summary id="${implId}">${implLabel} <small>(${items.length})</small></summary>
+            ${isTrait ? previewList(items) : `<ul>${items.join("")}</ul>`}
         </details>`;
     }
     if (usage) body += usagePanel(usage);
