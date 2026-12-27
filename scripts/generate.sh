@@ -28,6 +28,7 @@ format_plain_text() {
                 jq -L scripts -Rr 'include "cli"; format_cli' <<< "${line#CLI: }"
                 printf '```\n\n'
                 ;;
+            *.blood:) printf '## `%s`\n\n```blood\n' "${line%:}"; block=true ;;
             *:) printf '## `%s`\n\n```text\n' "${line%:}"; block=true ;;
             *': '*)
                 printf '\n## `%s`\n\n```text\n%s\n' "${line%%: *}" "${line#*: }"

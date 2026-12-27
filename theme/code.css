@@ -13,3 +13,10 @@ main pre code {
     line-height: 1.4;
     overflow-wrap: anywhere;
 }
+
+/* Shiki emits both palettes at build time. Keep the light palette for print. */
+@media screen {
+    :is(.coal, .navy, .ayu) .language-blood span[style] {
+        color: var(--shiki-dark) !important;
+    }
+}

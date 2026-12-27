@@ -13,6 +13,7 @@ generate:
 build: (_mdbook "build")
 
 _mdbook command: generate
+    bun install --frozen-lockfile --ignore-scripts
     @title=$(sed -En 's/^title = "(.*)"$/\1/p' book.toml); \
     MDBOOK_BOOK__TITLE="$title · v$(cat generated/.blood-version)" mdbook {{command}}
 

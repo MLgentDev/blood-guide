@@ -8,3 +8,7 @@ create-missing = false
 
 [output.html]
 additional-css = ["theme/code.css"]
+
+[preprocessor.blood-highlight]
+command = "bun scripts/highlight.ts"
+renderers = ["html"]

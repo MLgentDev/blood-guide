@@ -1,0 +1,7 @@
+{
+  "name": "blood-guide",
+  "private": true,
+  "devDependencies": {
+    "shiki": "3.23.0"
+  }
+}

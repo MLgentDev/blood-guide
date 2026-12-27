@@ -17,8 +17,8 @@ standard library reference for easier reading.
 
 ## Local preview
 
-With Bash and mise installed, run the following command to install Blood, jq,
-just and mdBook. A minimum release age of zero makes new Blood releases
+With Bash and mise installed, run the following command to install Blood, Bun,
+jq, just and mdBook. A minimum release age of zero makes new Blood releases
 eligible immediately.
 
 ```sh
@@ -41,6 +41,18 @@ Both `generated/` and `book/` are ignored by Git. Local edits there will be
 overwritten. The preview and static build include the installed Blood version
 in the book title. After upgrading Blood, restart `just blood-guide` to refresh
 both the title and the chapters.
+
+## Syntax highlighting
+
+`just build` and `just blood-guide` install the dependencies pinned in
+`bun.lock`. An mdBook preprocessor uses Shiki to highlight Blood examples
+at build time. Readers need no external scripts or downloads for highlighting.
+
+The first build for each Blood version downloads the
+[upstream TextMate grammar](https://github.com/anomalyco/blood/blob/dev/editors/textmate/blood.tmLanguage.json)
+from the matching release tag and caches it in `.cache/blood/<version>/`.
+If the grammar is unavailable, the build prints a warning and leaves the
+examples as plain code. `just clean` preserves the cache.
 
 ## GitHub Pages
 
