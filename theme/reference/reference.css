@@ -156,6 +156,23 @@ article .symbol-heading { margin: 0 0 .6em; }
 .related h3 { font-size: 1em; margin: 1.4em 0 .4em; }
 .related ul { padding: 0; margin: 0; list-style: none; }
 .related li { padding-block: .3em; font: var(--code-font-size) var(--mono-font); overflow-wrap: anywhere; }
+.list-filter { display: flex; flex-wrap: wrap; align-items: center; gap: .6em; margin: .8em 0; }
+.list-filter input {
+    flex: 1 1 12rem;
+    min-width: 0;
+    padding: 5px 10px;
+    font: 16px/1.55 system-ui, sans-serif;
+    border: 1px solid var(--table-border-color);
+    border-radius: 6px;
+    background: var(--bg);
+    color: var(--fg);
+}
+.list-filter input::placeholder, .list-filter output { color: var(--sidebar-fg); }
+.list-filter button { background: none; border: 0; color: var(--links); font: inherit; cursor: pointer; }
+.list-filter button:hover { text-decoration: underline; }
+.list-filter output { font-size: 1.4rem; }
+.list-filter output:empty, .filtering .more-uses > summary { display: none; }
+@media print { .list-filter { display: none; } }
 .more-uses summary { color: var(--links); padding-block: .5em; }
 .more-uses[open] summary span:first-child,
 .more-uses:not([open]) summary span:last-child { display: none; }

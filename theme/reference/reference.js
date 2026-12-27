@@ -149,10 +149,70 @@ for (const group of menu.querySelectorAll("details[data-group]")) {
     for (const link of group.querySelectorAll('a[href^="#"]')) targets.set(link.hash.slice(1), link);
 }
 
+function addListFilter(panel, summary) {
+    const rows = [...panel.querySelectorAll("li")].map(item => ({
+        item, text: item.textContent.toLowerCase(), href: item.querySelector("a").getAttribute("href"),
+    }));
+    // A function can occur in both Used by groups. Count it once, as in the summary.
+    if (new Set(rows.map(row => row.href)).size <= 10) return;
+
+    const bar = document.createElement("div");
+    bar.className = "list-filter";
+    bar.innerHTML = `<input type="text" autocomplete="off" spellcheck="false">
+        <button type="button" hidden>Clear</button><output></output>`;
+    const field = bar.querySelector("input");
+    const clear = bar.querySelector("button");
+    const status = bar.querySelector("output");
+    field.placeholder = panel.querySelector("li code") ? "Filter signatures" : "Filter by name";
+    field.setAttribute("aria-label", "Filter " + summary.firstChild.textContent.trim());
+    summary.after(bar);
+
+    const groups = [...panel.querySelectorAll("section")];
+    const previews = [...panel.querySelectorAll(".more-uses")];
+    let expanded;
+    function update() {
+        const query = field.value.trim().toLowerCase();
+        clear.hidden = !field.value;
+        // Search the full list and restore each group's previous expansion on clear.
+        if (query && !expanded) expanded = previews.map(details => details.open);
+        if (expanded) {
+            previews.forEach((details, i) => { details.open = Boolean(query) || expanded[i]; });
+            if (!query) expanded = undefined;
+        }
+        panel.classList.toggle("filtering", Boolean(query));
+        const matched = new Set();
+        for (const { item, text, href } of rows) {
+            item.hidden = !text.includes(query);
+            if (!item.hidden) matched.add(href);
+        }
+        for (const group of groups) {
+            const count = group.querySelectorAll("li:not([hidden])").length;
+            group.hidden = !count;
+            group.querySelector("h3 small").textContent = count;
+        }
+        status.textContent = !query ? "" : !matched.size ? "No matches" :
+            matched.size === 1 ? "1 match" : matched.size + " matches";
+    }
+    function reset() {
+        field.value = "";
+        update();
+        field.focus();
+    }
+    field.addEventListener("input", update);
+    field.addEventListener("keydown", event => {
+        if (event.key === "Escape" && field.value && !event.isComposing) {
+            event.stopPropagation();
+            reset();
+        }
+    });
+    clear.addEventListener("click", reset);
+}
+
 const panels = new Map();
 for (const summary of document.querySelectorAll("main .related > summary")) {
     const panel = summary.parentElement;
     const link = menu.querySelector(`a[href="#${summary.id}"]`);
+    addListFilter(panel, summary);
     panels.set(summary.id, panel);
     targets.set(summary.id, link);
     for (const shortcut of [link, document.querySelector(`.section-links a[href="#${summary.id}"]`)]) {

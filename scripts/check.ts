@@ -610,6 +610,15 @@ try {
     await raised.getByText("bind.Pack.unpack", { exact: true }).click();
     await page.waitForURL(base + "api/bind/pack.html#unpack");
     await page.goto(base + "api/std/sys.ioerror.html#raised-by");
+    const raisedFilter = raised.locator("input");
+    await raisedFilter.fill("  Fs.  ");
+    assert.equal(await raised.locator("section:visible").count(), 2);
+    assert(await raised.locator("li:visible").evaluateAll(items =>
+        items.every(item => item.textContent?.toLowerCase().includes("fs."))));
+    await raisedFilter.fill("std.sys.fs.read_link");
+    assert.equal(await raised.locator("section:visible").count(), 1);
+    await raisedFilter.press("Escape");
+    assert.equal(await raised.locator("section:visible").count(), 2);
     const operations = raised.locator("section").filter({ hasText: "Operations" });
     assert.equal(await operations.locator("a:visible").count(), 10);
     await operations.getByText("Show all", { exact: false }).click();
@@ -627,6 +636,11 @@ try {
     assert.equal(await required.getAttribute("open"), null);
     await page.locator('.section-links a[href="#group-required-by"]').click();
     assert.equal(await required.locator("a:visible").count(), 10);
+    await required.locator("input").fill("std.test.find_clang");
+    const matchingFunctions = [...requiredBy.get("std.sys.Fs")!.functions].filter(name =>
+        name.toLowerCase().includes("std.test.find_clang")).sort();
+    assert.deepEqual(await required.locator("a:visible").allTextContents(), matchingFunctions);
+    await required.getByRole("button", { name: "Clear" }).click();
     await required.getByText("Show all", { exact: false }).click();
     assert.equal(await required.locator("a:visible").count(), requiredBy.get("std.sys.Fs")!.functions.size);
     assert(await required.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
@@ -726,6 +740,18 @@ try {
     await page.locator('.section-links a[href="#implementors"]').click();
     await page.waitForURL(base + "api/std/eq.html#implementors");
     assert.equal(await implementors.locator("a:visible").count(), 10);
+    const filter = implementors.locator("input");
+    await filter.fill("FoR Std.Vec<");
+    assert.equal(await implementors.locator("a:visible").count(), 1);
+    assert.equal(await implementors.locator("output").textContent(), "1 match");
+    assert.equal(await implementors.locator(".more-uses summary").isVisible(), false);
+    await filter.press("/");
+    assert(await filter.evaluate(el => el === document.activeElement));
+    assert.equal(await implementors.locator("output").textContent(), "No matches");
+    assert.equal(await implementors.locator("a:visible").count(), 0);
+    assert(await implementors.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    await filter.press("Escape");
+    assert.equal(await implementors.locator("a:visible").count(), 10);
     await implementors.getByText("Show all", { exact: false }).click();
     assert.equal(await implementors.locator("a:visible").count(), eqImpls.length);
     assert(await implementors.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
@@ -733,6 +759,7 @@ try {
     assert.equal(await implementors.locator("a:visible").count(), 10);
     await page.goto(base + "api/std/iter-trait.html#implementors");
     assert.equal(await implementors.locator(".more-uses").count(), 0);
+    assert.equal(await implementors.locator("input").count(), 0);
     await implementors.locator('a[href="../std/index.html#Iter_u64_for_Range"]').click();
     await page.waitForURL(base + "api/std/index.html#Iter_u64_for_Range");
     await page.goto(base + "api/std/text.html");
@@ -774,6 +801,16 @@ try {
     await parameters.getByText("Show all", { exact: false }).click();
     assert.equal(await parameters.locator("a:visible").count(), usages.get("std.Vec")!.parameters.size);
     assert(await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    const vecUses = usages.get("std.Vec")!;
+    const unique = [...new Set([...vecUses.parameters, ...vecUses.returns])];
+    const shared = unique.find(name => vecUses.parameters.has(name) && vecUses.returns.has(name) &&
+        unique.filter(other => other.toLowerCase().includes(name.toLowerCase())).length === 1)!;
+    await panel.locator("input").fill(shared);
+    assert.equal(await panel.locator("a:visible").count(), 2);
+    assert.equal(await panel.locator("output").textContent(), "1 match");
+    await panel.getByRole("button", { name: "Clear" }).click();
+    assert.equal(await parameters.locator("a:visible").count(), usages.get("std.Vec")!.parameters.size);
+    assert.equal(await panel.locator("section").last().locator("a:visible").count(), 10);
     await parameters.getByText("Show less").click();
     assert.equal(await parameters.locator("a:visible").count(), 10);
     await page.goto(base + "api/std/result.html#used-by");

@@ -133,6 +133,11 @@ then press Enter to open it or Escape to dismiss the list. Try `Vec.push` or
 `split`. Exact names rank above prefixes and substrings. The Guide link returns to
 mdBook, where search and the print view cover the guide chapters.
 
+Relationship sections with more than ten distinct entries include a local
+filter. It matches case-insensitive substrings across all groups, including
+entries behind **Show all**. A function listed in two groups counts once.
+Clear the field or press Escape to restore the previous view.
+
 Use the buttons beside a symbol to copy its signature, fully qualified name
 or direct link. Clipboard access requires HTTPS or localhost.
 
