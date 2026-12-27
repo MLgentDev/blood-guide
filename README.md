@@ -3,7 +3,14 @@ Human-friendly documentation for the Blood programming language.
 
 ## Local preview
 
-Install Bash and jq, then run `mise install` for Blood, just and mdBook.
+With Bash and mise installed, run the following command to install Blood, jq,
+just and mdBook. A minimum release age of zero makes new Blood releases
+eligible immediately.
+
+```sh
+mise install --minimum-release-age 0
+```
+
 Run `just blood-guide` and open <http://localhost:3000>. Press Ctrl+C to stop.
 
 Run `just` to list recipes. Use `just generate` to extract Markdown,
@@ -19,3 +26,13 @@ plain-text overview and standard library reference for mdBook.
 Both `generated/` and `book/` are ignored by Git. Local edits there will be
 overwritten. To refresh the preview after upgrading Blood, run
 `just generate` in another terminal.
+
+## GitHub Pages
+
+In the repository settings, open **Pages** and select **GitHub Actions** as
+the publishing source.
+
+Pull requests targeting `main` build the guide without publishing. Pushes to
+`main`, manual runs on `main` and daily runs at 04:17 UTC publish `book/`.
+Each run installs the latest tools so scheduled builds can pick up new Blood
+releases without a repository change.

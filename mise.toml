@@ -1,4 +1,5 @@
 [tools]
 blood = "latest"
+jq = "latest"
 just = "latest"
 mdbook = "latest"
