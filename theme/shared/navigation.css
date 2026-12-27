@@ -107,3 +107,26 @@
     color: var(--fg);
 }
 #mdbook-searchbar::placeholder, .search input::placeholder { color: var(--sidebar-fg); }
+
+/* Both search fields support / when focus is outside the input. */
+
+.searchbar-outer { position: relative; }
+
+.searchbar-outer:has(input:placeholder-shown:not(:focus))::after {
+    content: "/ to focus";
+    position: absolute;
+    right: 12px;
+    bottom: 11px;
+    padding: 2px 6px;
+    border: 1px solid var(--table-border-color);
+    border-radius: 4px;
+    color: var(--sidebar-fg);
+    background: var(--sidebar-bg);
+    font: 13px/18px var(--mono-font);
+    pointer-events: none;
+}
+@media (max-width: 400px) {
+    .searchbar-outer:has(input:placeholder-shown:not(:focus))::after {
+        content: "/";
+    }
+}

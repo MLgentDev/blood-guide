@@ -23,7 +23,6 @@ summary { cursor: pointer; }
 .chapter .chapter-item + .part-title { margin-top: 1.25em; }
 .reference-page { padding-inline: var(--page-padding); }
 
-.search { position: relative; }
 #results {
     position: absolute;
     z-index: 1;
@@ -37,13 +36,19 @@ summary { cursor: pointer; }
     box-shadow: 0 8px 18px #0002;
 }
 #results a {
-    display: block;
-    padding: .4em;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1em;
+    padding: .6em;
+    border-radius: 4px;
     font: var(--code-font-size) var(--mono-font);
     text-decoration: none;
     overflow-wrap: anywhere;
 }
-#results a:hover { background: var(--sidebar-bg); }
+#results small { flex: none; font: 1.3rem "Open Sans", sans-serif; }
+#results a:hover, #results a[aria-selected="true"] { background: var(--sidebar-bg); }
+#results a[aria-selected="true"] { box-shadow: inset 3px 0 var(--sidebar-active); }
 a { color: var(--links); }
 h1 span, small, .row span { color: var(--sidebar-fg); font-weight: 400; }
 main h2 { margin-bottom: 0; }

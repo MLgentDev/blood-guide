@@ -1,4 +1,4 @@
-// The renderer prepends the list of [symbol, path] pairs to this file.
+// The renderer prepends the list of [symbol, path, category] records to this file.
 const root = new URL(".", document.currentScript.src);
 const [toggle, search, printPage] = document.querySelectorAll(".site-tools button");
 const menu = document.querySelector("aside details");
@@ -22,35 +22,105 @@ menu.addEventListener("click", event => {
 
 const input = document.querySelector("input[type=search]");
 const results = document.querySelector("#results");
+let selected = -1;
+
+function selectResult(index) {
+    results.children[selected]?.setAttribute("aria-selected", "false");
+    selected = index;
+    const option = results.children[index];
+    if (!option) {
+        input.removeAttribute("aria-activedescendant");
+        return;
+    }
+    option.setAttribute("aria-selected", "true");
+    input.setAttribute("aria-activedescendant", option.id);
+    option.scrollIntoView({ block: "nearest" });
+}
+
+function showResults(open) {
+    selectResult(-1);
+    results.hidden = !open;
+    input.setAttribute("aria-expanded", String(open));
+    if (open) results.scrollTop = 0;
+}
+
+function matches(query) {
+    const lower = query.toLowerCase();
+    const found = [];
+    for (const [name, path, kind] of symbols) {
+        const key = name.toLowerCase();
+        if (!key.includes(lower)) continue;
+        // A dot starts a new name, so Vec.push matches std.Vec.push exactly.
+        const rank = key === lower ? 0 : key.endsWith("." + lower) ? 1
+            : key.startsWith(lower) || key.includes("." + lower) ? 2 : 3;
+        found.push({ name, path, kind, rank, sameCase: name.includes(query) });
+    }
+    return found.sort((a, b) => a.rank - b.rank || Number(b.sameCase) - Number(a.sameCase)
+        || a.name.length - b.name.length || a.name.localeCompare(b.name, "en")).slice(0, 30);
+}
+
+input.addEventListener("input", () => {
+    const query = input.value.trim();
+    showResults(Boolean(query));
+    results.replaceChildren();
+    if (!query) return;
+    for (const { name, path, kind } of matches(query)) {
+        const link = document.createElement("a");
+        link.href = new URL(path, root);
+        link.id = "result-" + results.childElementCount;
+        link.tabIndex = -1;
+        link.setAttribute("role", "option");
+        link.setAttribute("aria-selected", "false");
+        const label = document.createElement("span");
+        label.textContent = name;
+        const category = document.createElement("small");
+        category.textContent = kind;
+        link.append(label, category);
+        results.append(link);
+    }
+    if (!results.childElementCount) results.textContent = "No matching symbols";
+});
+
+input.addEventListener("keydown", event => {
+    if (event.isComposing) return;
+    if (event.key === "Escape" && !results.hidden) {
+        event.preventDefault();
+        showResults(false);
+    } else if (event.key === "Enter" && !results.hidden) {
+        event.preventDefault();
+        results.children[Math.max(0, selected)]?.click();
+    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        const count = results.childElementCount;
+        if (!count) return;
+        event.preventDefault();
+        if (results.hidden) showResults(true);
+        const down = event.key === "ArrowDown";
+        selectResult(selected < 0 ? (down ? 0 : count - 1) : (selected + (down ? 1 : -1) + count) % count);
+    }
+});
+
 search.onclick = () => {
     if (narrow.matches) setMenu(false);
     window.scrollTo(0, 0);
     input.focus();
     input.select();
-    results.hidden = !input.value.trim();
+    showResults(Boolean(input.value.trim()));
 };
-input.addEventListener("input", () => {
-    const query = input.value.trim().toLowerCase();
-    results.hidden = !query;
-    results.replaceChildren();
-    if (!query) return;
-    const matches = symbols.filter(([name]) => name.toLowerCase().includes(query));
-    matches.sort(([a], [b]) => a.length - b.length);
-    for (const [name, path] of matches.slice(0, 30)) {
-        const link = document.createElement("a");
-        link.href = new URL(path, root);
-        link.textContent = name;
-        results.append(link);
-    }
-    if (!matches.length) results.textContent = "No matching symbols";
+document.addEventListener("keydown", event => {
+    if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
+    if (event.target.isContentEditable || event.target.matches("input, textarea, select")) return;
+    event.preventDefault();
+    search.click();
 });
-input.addEventListener("keydown", event => {
-    if (event.key === "Enter") results.querySelector("a")?.click();
-    if (event.key === "Escape") results.hidden = true;
+input.addEventListener("focus", () => showResults(Boolean(input.value.trim())));
+input.addEventListener("click", () => {
+    if (results.hidden && input.value.trim()) showResults(true);
 });
-input.addEventListener("focus", () => { results.hidden = !input.value.trim(); });
+document.addEventListener("focusin", event => {
+    if (event.target !== input && !results.contains(event.target)) showResults(false);
+});
 document.addEventListener("click", event => {
-    if (event.target !== input && !search.contains(event.target)) results.hidden = true;
+    if (event.target !== input && !search.contains(event.target)) showResults(false);
 });
 
 function markLocation() {

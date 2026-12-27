@@ -60,6 +60,7 @@
         const search = document.getElementById("mdbook-search-toggle");
         if (input && search) {
             input.placeholder = "Search the guide";
+            input.setAttribute("aria-keyshortcuts", "/");
             input.setAttribute("aria-label", input.placeholder);
             // mdBook loads its index lazily when the native search button opens.
             input.addEventListener("focus", () => {

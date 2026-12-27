@@ -49,7 +49,9 @@ plain-text overview and standard library reference for mdBook.
 
 Open [Standard Library](http://localhost:3000/api/index.html) in the preview
 to browse modules and types. The reference has its own sidebar
-and symbol search. Try `std.Vec.push` or `split`. The Guide link returns to
+and symbol search. Press `/` to search, use the arrow keys to select a result,
+then press Enter to open it or Escape to dismiss the list. Try `Vec.push` or
+`split`. Exact names rank above prefixes and substrings. The Guide link returns to
 mdBook, where search and the print view cover the guide chapters.
 
 Both sections remember the selected theme. Use the sun for Light, the monitor

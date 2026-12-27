@@ -138,8 +138,9 @@ async function writePage(section?: Section) {
 </aside>
 <div class="reference-page">
     <div class="search searchbar-outer">
-        <input type="search" aria-label="Search standard library" placeholder="Search the standard library" autocomplete="off">
-        <div id="results" hidden></div>
+        <input type="search" aria-label="Search standard library" placeholder="Search the standard library" autocomplete="off"
+            role="combobox" aria-controls="results" aria-expanded="false" aria-autocomplete="list" aria-keyshortcuts="/">
+        <div id="results" role="listbox" aria-label="Matching symbols" hidden></div>
     </div>
     <div class="content"><main>
     ${body}
@@ -150,9 +151,14 @@ async function writePage(section?: Section) {
 </body></html>\n`);
 }
 
-const search = [...links.paths];
+const search: string[][] = [];
+function addSymbol(name: string, kind: string) {
+    search.push([name, links.paths.get(name)!, kinds.get(kind)?.[0] ?? kind]);
+}
 await writePage();
 for (const section of sections.values()) {
+    addSymbol(section.name, section.declaration?.kind ?? "module");
+    for (const entry of section.members) addSymbol(entry.name, category(entry, section.name));
     await writePage(section);
 }
 highlighter.dispose();
