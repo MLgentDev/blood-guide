@@ -169,6 +169,29 @@ export function traitImplementations(entries: Entry[], impls: Map<string, Set<st
     return index;
 }
 
+// Local layers already have declarations on their service page. Link other
+// providers by their full name, since different modules can export a SimClock.
+export function externalLayers(entries: Entry[], links: ReturnType<typeof crosslinks>) {
+    const index = new Map<string, { name: string; href: string }[]>();
+    const services = new Set(entries.filter(e => e.kind === "service").map(e => e.name));
+    for (const layer of entries) {
+        if (layer.kind !== "layer") continue;
+        const owner = layer.name.slice(0, layer.name.lastIndexOf("."));
+        // Parameter types precede the final colon. Dependencies follow needs.
+        const head = layer.sig.split(/\b(?:needs|fails)\b/, 1)[0];
+        const colon = head.lastIndexOf(":");
+        if (colon < 0) continue;
+        for (const { title, start } of links.signature(layer)) {
+            if (start <= colon || start >= head.length || title === owner) continue;
+            if (!services.has(title)) continue;
+            const providers = index.get(title) ?? [];
+            providers.push({ name: layer.name, href: "../" + links.paths.get(layer.name) });
+            index.set(title, providers);
+        }
+    }
+    return index;
+}
+
 export type Usage = { parameters: Set<string>; returns: Set<string> };
 
 // Blood's type edges also cover function bodies. Keep only references linked

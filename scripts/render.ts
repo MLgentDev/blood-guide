@@ -1,5 +1,5 @@
 import { apiMetadata, writeMetadata } from "./metadata";
-import { builtinTypes, crosslinks, traitImplementations, usedBy, type Usage } from "./crosslinks";
+import { builtinTypes, crosslinks, externalLayers, traitImplementations, usedBy, type Usage } from "./crosslinks";
 import { sourceIndex } from "./source";
 import { join } from "node:path";
 import { extract, category, memberAnchor, memberCount, shortName, type Entry, type Member, type Section } from "./reference";
@@ -14,6 +14,7 @@ const highlighter = await bloodHighlighter(version);
 const source = await sourceIndex(entries, version);
 const { builtins, scalars } = builtinTypes(sections, highlighter.isBuiltin);
 const links = crosslinks(sections, source, builtins, highlighter.render);
+const providers = externalLayers(entries, links);
 const implementations = traitImplementations(entries, impls, links);
 const usages = usedBy(sections, callers, links);
 const { lines } = source;
@@ -37,13 +38,14 @@ function sectionKind(section: Section) {
 }
 
 function groupEntries(section: Section) {
-    const groups = new Map<string, (Entry | Section | Member)[]>([...kinds.keys()].map(kind => [kind, []]));
+    const groups = new Map<string, (Entry | Section | Member | { name: string; href: string })[]>([...kinds.keys()].map(kind => [kind, []]));
     for (const member of section.declaration?.members ?? []) groups.get(member.kind)!.push(member);
     for (const item of [...section.children, ...section.members]) {
         const kind = "path" in item ? sectionKind(item) : category(item, section.name);
         if (!groups.has(kind)) groups.set(kind, []);
         groups.get(kind)!.push(item);
     }
+    groups.get("layer")!.push(...(providers.get(section.name) ?? []));
     return [...groups].filter(([, items]) => items.length);
 }
 
@@ -161,6 +163,12 @@ function sectionPage(section: Section) {
         let itemsNav = "";
         body += `<h2 id="group-${escape(key)}">${label} <small>${items.length}</small></h2>`;
         for (const entry of items) {
+            if ("href" in entry) {
+                const link = `<a href="${escape(entry.href)}">${escape(entry.name)}</a>`;
+                itemsNav += `<li class="chapter-item">${link}</li>`;
+                body += `<div class="row layer-provider">${link}</div>`;
+                continue;
+            }
             const name = escape(shortName(entry.name));
             const id = "members" in entry ? name : memberAnchor(entry);
             const href = "path" in entry ? "../" + entry.path : "#" + id;

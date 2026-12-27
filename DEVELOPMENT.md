@@ -56,6 +56,12 @@ returned by `blood show --json`, then requests their signatures and comments
 in batches with `blood show --json --sig --docs`. It skips functions marked
 `priv`.
 
+On service pages, **Layers** includes local declarations and links to layers
+from other namespaces. The generator reads the services after the layer
+signature's final parameter list and colon, excluding `needs` and `fails`.
+For example, `std.sys.MemFs` appears under both `std.sys.Fs` and
+`std.sys.VolumeSwap`.
+
 On dedicated struct, enum and refined type pages, **Used by** lists public
 functions from other pages. The generator batches a single
 `blood show --json --callers --kind types` lookup and checks the results

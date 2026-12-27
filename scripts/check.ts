@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { bloodHighlighter } from "./shiki";
-import { builtinTypes, crosslinks, traitImplementations, usedBy } from "./crosslinks";
+import { builtinTypes, crosslinks, externalLayers, traitImplementations, usedBy } from "./crosslinks";
 import { sourceIndex } from "./source";
 import { chromium } from "playwright";
 import { extract, category, memberCount, typedMembers } from "./reference";
@@ -52,6 +52,14 @@ assert.equal(rendered.match(/class="language-blood"/g)?.length, 3);
 assert(!rendered.includes("<a "), "Unexpected link in API example");
 const probe = (name: string, sig: string) => resolver.signature({ name, sig }).map(link => link.title);
 assert.deepEqual(probe("std.rt.atomic_load_at", "Ordering"), ["std.sync.Ordering"]);
+const providers = externalLayers(entries, resolver);
+const providerNames = (service: string) => providers.get(service)?.map(layer => layer.name) ?? [];
+assert.deepEqual(providerNames("std.sys.Fs"), ["std.sys.MemFs", "std.sys.SimFs", "std.sys.SystemFs"]);
+assert(providerNames("std.sys.VolumeSwap").includes("std.sys.MemFs"));
+assert(providerNames("std.sys.Net").includes("std.sim.SimNet"));
+assert(!providerNames("std.sim.NetCtrl").includes("std.sim.SimNet"));
+assert(providerNames("std.sim.NetCtrl").includes("std.sim.SimNetStore"));
+assert(providerNames("std.sys.Clock.TestControl").includes("std.sys.Clock.Test"));
 const implementations = traitImplementations(entries, impls, resolver);
 for (const [type, name] of [
     ["bool", "std.Eq_for_bool"], ["i32", "std.Eq_for_i32"], ["str", "std.Eq_for_str"],
@@ -190,6 +198,11 @@ try {
             return {
                 title: doc.querySelector("main h1")?.textContent,
                 shortcuts: [...doc.querySelectorAll(".section-links a")].map(a => a.getAttribute("href")),
+                layerLinks: [...doc.querySelectorAll(".layer-provider a")].map(a =>
+                    [a.textContent, a.getAttribute("href")]),
+                layerNav: [...doc.querySelectorAll('aside [data-group="layer"] a')].map(a =>
+                    [a.textContent, a.getAttribute("href")]),
+                layerCount: doc.querySelector("#group-layer small")?.textContent,
                 implCount: doc.querySelector("#trait-implementations small, #implementors small")?.textContent,
                 implLinks: [...doc.querySelectorAll(".trait-implementations a, .implementors a")].map(a =>
                     [a.textContent, a.getAttribute("href")]),
@@ -228,6 +241,18 @@ try {
             assert(data.links.includes("../../language.html#types--ownership"));
             assert(data.anchors.includes("std" + scalar));
         } else assert(data.title?.includes(section.name), `Unexpected reference page: ${id}`);
+        const external = (providers.get(section.name) ?? []).map(layer => [layer.name, layer.href]);
+        assert.deepEqual(data.layerLinks, external, id);
+        const local = [
+            ...section.children.filter(child => child.declaration?.kind === "layer")
+                .map(child => [child.name.split(".").at(-1), "../" + child.path]),
+            ...section.members.filter(e => e.kind === "layer").map(e => {
+                const name = e.name.split(".").at(-1);
+                return [name, "#" + name];
+            }),
+        ];
+        assert.deepEqual(data.layerNav, [...local, ...external], id);
+        assert.equal(data.layerCount, data.layerNav.length ? String(data.layerNav.length) : undefined, id);
         const implEntries = implementations.get(section.name) ?? [];
         const isTrait = section.declaration?.kind === "trait";
         assert.equal(data.implCount, implEntries.length ? `(${implEntries.length})` : undefined, id);
@@ -498,6 +523,12 @@ try {
     await page.waitForURL(base + "api/std/sys.fs.html#native_fd");
     await checkCopy("#native_fd", "link", base + "api/std/sys.fs.html#native_fd");
     await checkCopy("#read", "signature", members.find(m => m.name === "std.sys.Fs.read")!.sig!);
+    await page.locator('.section-links a[href="#group-layer"]').click();
+    await page.locator(".layer-provider").getByText("std.sys.MemFs", { exact: true }).click();
+    await page.waitForURL(base + "api/std/sys.html#MemFs");
+    await page.locator('#MemFs code a[title="std.sys.VolumeSwap"]').first().click();
+    await page.waitForURL(base + "api/std/sys.volumeswap.html");
+    assert(await page.locator('.layer-provider a[href="../std/sys.html#MemFs"]').isVisible());
     await apiSearch.fill("std.sys.FsSys.mkdir");
     assert.equal(await options.first().locator("small").textContent(), "Operation");
     await apiSearch.press("Enter");
