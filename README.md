@@ -54,6 +54,9 @@ then press Enter to open it or Escape to dismiss the list. Try `Vec.push` or
 `split`. Exact names rank above prefixes and substrings. The Guide link returns to
 mdBook, where search and the print view cover the guide chapters.
 
+Use the buttons beside a symbol to copy its signature, fully qualified name
+or direct link. Clipboard access requires HTTPS or localhost.
+
 The sidebar highlights the current symbol as you scroll. Collapsed categories
 are saved per reference page in your browser’s local storage. Direct links
 open the relevant category without changing that preference.

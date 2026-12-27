@@ -60,7 +60,7 @@ function sectionPage(section: Section) {
     let nav = '<li class="part-title"><a href="../index.html">← Standard Library</a></li>';
     if (parent) nav += `<li class="chapter-item"><a href="../${parent.path}">← ${escape(parent.name)}</a></li>`;
     nav += `<li class="chapter-item"><a class="active" href="#top">${title}</a></li>`;
-    let body = `<h1 id="${title.toLowerCase().replaceAll(".", "")}"><span>${escape(kinds.get(kind)?.[0] ?? kind)}</span> ${title}</h1>`;
+    let body = `<div class="symbol-heading"><h1 id="${title.toLowerCase().replaceAll(".", "")}"><span>${escape(kinds.get(kind)?.[0] ?? kind)}</span> ${title}</h1></div>`;
     if (section.declaration) body += declaration(section.declaration);
     const groups = groupEntries(section);
     if (groups.length > 1) {
@@ -80,7 +80,7 @@ function sectionPage(section: Section) {
             if ("path" in entry) {
                 body += row(entry, link);
             } else {
-                body += `<article id="${name}"><h3>${link}</h3>${declaration(entry)}</article>`;
+                body += `<article id="${name}"><div class="symbol-heading"><h3>${link}</h3></div>${declaration(entry)}</article>`;
             }
         }
         nav += sidebarGroup(key, label, items.length, itemsNav);

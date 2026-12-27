@@ -62,7 +62,6 @@ article, .row, main h2 { border-bottom: 1px solid var(--table-border-color); }
 article { padding-block: 1.3em; }
 article > :last-child { margin-bottom: 0; }
 article:target h3 a { text-decoration: underline; text-underline-offset: .25em; }
-article h3 { margin: 0 0 .6em; }
 .signature {
     display: flex;
     gap: 1rem;
@@ -95,3 +94,42 @@ footer { margin-top: 3em; }
     text-underline-offset: .2em;
 }
 .content code a:hover, .content code a:focus-visible { text-decoration-style: solid; }
+
+.symbol-heading, .copy-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    column-gap: 1rem;
+}
+.symbol-heading { justify-content: space-between; margin-block: 1.3em; }
+article .symbol-heading { margin: 0 0 .6em; }
+.symbol-heading :is(h1, h3) { margin: 0; }
+.copy-actions { color: var(--sidebar-fg); font-size: 1.3rem; gap: .4rem; }
+.copy-actions button {
+    background: transparent;
+    border: 0;
+    border-radius: 4px;
+    color: var(--links);
+    cursor: pointer;
+    font: inherit;
+    padding: .6rem .4rem;
+}
+.copy-actions button:hover, .copy-actions button:focus-visible { background: var(--sidebar-bg); }
+.copy-status:not(:empty) {
+    position: fixed;
+    bottom: 2rem;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 3;
+    background: var(--fg);
+    color: var(--bg);
+    border-radius: 6px;
+    padding: .7em 1em;
+    font-size: 1.4rem;
+    pointer-events: none;
+}
+@media (max-width: 480px) {
+    .copy-actions { width: 100%; gap: .8rem; }
+    .copy-actions button { padding: .9rem .5rem; }
+}
+@media print { .copy-actions, .copy-status { display: none; } }

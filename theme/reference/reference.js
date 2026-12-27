@@ -207,3 +207,44 @@ if (section && location.hash && !document.getElementById(location.hash.slice(1))
         (name === section + "." + id || name.toLowerCase().replaceAll(".", "") === id));
     if (match) location.replace(new URL(match[1], root));
 }
+
+if (section) {
+    const controls = document.createElement("div");
+    controls.className = "copy-actions";
+    controls.innerHTML = `Copy
+        <button type="button" value="signature" aria-label="Copy signature">Signature</button>
+        <button type="button" value="name" aria-label="Copy fully qualified name">Name</button>
+        <button type="button" value="link" aria-label="Copy symbol link">Link</button>`;
+    for (const heading of document.querySelectorAll(".symbol-heading")) {
+        const actions = controls.cloneNode(true);
+        if (!heading.nextElementSibling?.matches(".signature")) actions.querySelector("button").remove();
+        heading.append(actions);
+    }
+
+    const status = document.createElement("div");
+    status.className = "copy-status";
+    status.setAttribute("role", "status");
+    document.body.append(status);
+    let timer;
+    document.querySelector("main").addEventListener("click", async event => {
+        const button = event.target.closest(".copy-actions button");
+        if (!button) return;
+        const id = button.closest("article")?.id;
+        const url = new URL(location.href);
+        url.search = "";
+        url.hash = "";
+        if (id) url.hash = id;
+        const name = id ? section + "." + id : section;
+        const signature = button.closest(".symbol-heading").nextElementSibling?.querySelector("pre code");
+        const values = { signature: signature?.textContent, name, link: url.href };
+        const messages = { signature: "Signature copied", name: "Name copied", link: "Link copied" };
+        try {
+            await navigator.clipboard.writeText(values[button.value]);
+            status.textContent = messages[button.value];
+        } catch {
+            status.textContent = "Could not copy to the clipboard";
+        }
+        clearTimeout(timer);
+        timer = setTimeout(() => { status.textContent = ""; }, 2000);
+    });
+}

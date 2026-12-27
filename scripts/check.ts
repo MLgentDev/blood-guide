@@ -210,6 +210,16 @@ try {
     await apiSearch.fill("std.Vec.push");
     await options.first().click();
     await page.waitForURL(base + "api/std/vec.html#push");
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: new URL(base).origin });
+    async function checkCopy(selector: string, value: string, expected: string) {
+        await page.locator(selector + ' .copy-actions button[value="' + value + '"]').click();
+        await page.getByRole("status").filter({ hasText: new RegExp("^" + value + " copied$", "i") }).waitFor({ timeout: 3000 });
+        assert.equal(await page.evaluate(() => navigator.clipboard.readText()), expected);
+    }
+    await checkCopy("#push", "signature", entries.find(entry => entry.name === "std.Vec.push")!.sig);
+    await checkCopy("#push", "name", "std.Vec.push");
+    await checkCopy("#len", "link", base + "api/std/vec.html#len");
+    await checkCopy("main > .symbol-heading", "link", base + "api/std/vec.html");
     const receiver = page.locator('#push code a[title="std.Vec"]');
     assert.equal(await receiver.textContent(), "std.Vec");
     await page.goto(base + "api/std/map.html");
@@ -280,6 +290,8 @@ try {
     await page.reload();
     assert(await methods.locator("a").first().isVisible());
 
+    await checkCopy("main > .symbol-heading", "name", "std.Vec");
+    await checkCopy("#push", "link", vec + "#push");
     assert.deepEqual(errors, []);
     console.log(`Checked ${chapters.length} chapters, ${examples} examples, ${signatures} API signatures, ${lines.size} source locations, ${links.size} internal links and search.`);
 } finally {
