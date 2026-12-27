@@ -129,6 +129,16 @@ try {
         await page.setViewportSize({ width: 1440, height: 844 });
         await page.goto(url);
         await page.evaluate(() => document.fonts.ready);
+        if (["index", "api/index", "api/std/vec"].includes(id)) {
+            const icons = await page.locator('link[rel~="icon"]').evaluateAll(nodes =>
+                nodes.map(node => (node as HTMLLinkElement).href));
+            for (const ext of ["svg", "png"]) {
+                const icon = icons.find(url => url.endsWith("." + ext));
+                assert(icon?.startsWith(base), `Missing local ${ext} favicon in ${id}`);
+                const built = Bun.file("book/" + icon.slice(base.length));
+                assert.deepEqual(await built.bytes(), await Bun.file("theme/favicon." + ext).bytes());
+            }
+        }
         const main = page.locator("main");
         assert(await main.locator("h1").count(), `Empty page: ${id}`);
         anchors.set(url, new Set(await page.locator("[id]").evaluateAll(nodes => nodes.map(n => n.id))));

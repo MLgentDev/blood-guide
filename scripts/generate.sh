@@ -75,7 +75,7 @@ cp "$theme"/css/{variables,general,chrome}.css "$stage/api/"
 cp -R "$theme/fonts" "$stage/api/"
 # Static pages bypass mdBook's resource helper. Resolve the local font URLs.
 sed -E 's@[{][{] resource "fonts/([^"]+)" [}][}]@\1@g' "$theme/fonts/fonts.css" > "$stage/api/fonts/fonts.css"
-cp theme/code.css "$stage/api/"
+cp theme/code.css theme/favicon.{svg,png} "$stage/api/"
 cp theme/shared/navigation.{css,js} "$stage/api/"
 
 # Keep the upstream notice in the web and print editions without numbering it.

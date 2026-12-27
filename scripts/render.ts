@@ -146,6 +146,8 @@ async function writePage(section?: Section) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title}Blood Standard Library · v${escape(version)}</title>
+<link rel="icon" type="image/png" sizes="32x32" href="${root}favicon.png">
+<link rel="icon" type="image/svg+xml" href="${root}favicon.svg">
 <link rel="stylesheet" href="${root}variables.css">
 <link rel="stylesheet" href="${root}fonts/fonts.css">
 <link rel="stylesheet" href="${root}general.css">
