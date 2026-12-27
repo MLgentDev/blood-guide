@@ -1,5 +1,5 @@
 import { apiMetadata, writeMetadata } from "./metadata";
-import { builtinTypes, crosslinks, layerRelationships, traitImplementations, usedBy, type Usage } from "./crosslinks";
+import { builtinTypes, crosslinks, serviceRelationships, traitImplementations, usedBy, type Usage } from "./crosslinks";
 import { sourceIndex } from "./source";
 import { join } from "node:path";
 import { extract, category, memberAnchor, memberCount, shortName, type Entry, type Member, type Section } from "./reference";
@@ -14,7 +14,7 @@ const highlighter = await bloodHighlighter(version);
 const source = await sourceIndex(entries, version);
 const { builtins, scalars } = builtinTypes(sections, highlighter.isBuiltin);
 const links = crosslinks(sections, source, builtins, highlighter.render);
-const { providers, requiredBy, provides, includedIn } = layerRelationships(entries, links);
+const { providers, requiredBy, provides, includedIn } = serviceRelationships(entries, links);
 const implementations = traitImplementations(entries, impls, links);
 const usages = usedBy(sections, callers, links);
 const { lines } = source;
@@ -26,7 +26,7 @@ const kinds = new Map([
     ["module", ["Module", "Modules"]], ["struct", ["Struct", "Structs"]],
     ["enum", ["Enum", "Enums"]], ["refined", ["Refined type", "Refined types"]],
     ["trait", ["Trait", "Traits"]], ["service", ["Service", "Services"]],
-    ["layer", ["Layer", "Layers"]], ["required-by", ["Required by", "Required by"]],
+    ["layer", ["Layer", "Layers"]],
     ["bundle", ["Bundle", "Bundles"]],
     ["const", ["Constant", "Constants"]], ["fn", ["Function", "Functions"]],
     ["method", ["Method", "Methods"]], ["impl", ["Implementation", "Implementations"]],
@@ -47,7 +47,6 @@ function groupEntries(section: Section) {
         groups.get(kind)!.push(item);
     }
     groups.get("layer")!.push(...(providers.get(section.name) ?? []));
-    groups.get("required-by")!.push(...(requiredBy.get(section.name) ?? []));
     return [...groups].filter(([, items]) => items.length);
 }
 
@@ -154,9 +153,11 @@ function sectionPage(section: Section) {
     const implId = isTrait ? "implementors" : "trait-implementations";
     const builtin = kind === "module" && [...builtins].find(([, page]) => page === section.name)?.[0];
     const implLabel = isTrait ? "Implementors" : "Trait Implementations" + (builtin ? " for " + escape(builtin) : "");
+    const dependencies = requiredBy.get(section.name);
     const usage = usages.get(section.name);
     const related: string[] = [];
     if (implsForPage) related.push(`<a href="#${implId}">${implLabel}</a>`);
+    if (dependencies) related.push('<a href="#group-required-by">Required by</a>');
     if (usage) related.push('<a href="#used-by">Used by</a>');
     if (groups.length > 1 || related.length) {
         const shortcuts = groups.map(([key]) =>
@@ -171,7 +172,7 @@ function sectionPage(section: Section) {
             if ("href" in entry) {
                 const link = `<a href="${escape(entry.href)}">${escape(entry.name)}</a>`;
                 itemsNav += `<li class="chapter-item">${link}</li>`;
-                body += `<div class="row ${key === "layer" ? "layer-provider" : "layer-dependent"}">${link}</div>`;
+                body += `<div class="row layer-provider">${link}</div>`;
                 continue;
             }
             const name = escape(shortName(entry.name));
@@ -208,6 +209,14 @@ function sectionPage(section: Section) {
         body += `<details class="related ${implId}">
             <summary id="${implId}">${implLabel} <small>(${items.length})</small></summary>
             ${isTrait ? previewList(items) : `<ul>${items.join("")}</ul>`}
+        </details>`;
+    }
+    if (dependencies) {
+        const { layers, functions } = dependencies;
+        body += `<details class="related required-by">
+            <summary id="group-required-by">Required by <small>(${layers.size + functions.size})</small></summary>
+            ${usageGroup("Layers", layers)}
+            ${usageGroup("Functions", functions)}
         </details>`;
     }
     if (usage) body += usagePanel(usage);

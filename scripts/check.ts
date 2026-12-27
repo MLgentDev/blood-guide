@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { bloodHighlighter } from "./shiki";
-import { builtinTypes, crosslinks, layerRelationships, traitImplementations, usedBy } from "./crosslinks";
+import { builtinTypes, crosslinks, serviceRelationships, traitImplementations, usedBy } from "./crosslinks";
 import { sourceIndex } from "./source";
 import { chromium } from "playwright";
 import { extract, category, memberCount, typedMembers } from "./reference";
@@ -52,7 +52,7 @@ assert.equal(rendered.match(/class="language-blood"/g)?.length, 3);
 assert(!rendered.includes("<a "), "Unexpected link in API example");
 const probe = (name: string, sig: string) => resolver.signature({ name, sig }).map(link => link.title);
 assert.deepEqual(probe("std.rt.atomic_load_at", "Ordering"), ["std.sync.Ordering"]);
-const { providers, requiredBy, provides } = layerRelationships(entries, resolver);
+const { providers, requiredBy, provides } = serviceRelationships(entries, resolver);
 const providerNames = (service: string) => providers.get(service)?.map(layer => layer.name) ?? [];
 assert.deepEqual(providerNames("std.sys.Fs"), ["std.sys.MemFs", "std.sys.SimFs", "std.sys.SystemFs"]);
 assert(providerNames("std.sys.VolumeSwap").includes("std.sys.MemFs"));
@@ -60,10 +60,15 @@ assert(providerNames("std.sys.Net").includes("std.sim.SimNet"));
 assert(!providerNames("std.sim.NetCtrl").includes("std.sim.SimNet"));
 assert(providerNames("std.sim.NetCtrl").includes("std.sim.SimNetStore"));
 assert(providerNames("std.sys.Clock.TestControl").includes("std.sys.Clock.Test"));
-const dependentNames = (service: string) => requiredBy.get(service)?.map(layer => layer.name) ?? [];
+const dependentNames = (service: string) => [...(requiredBy.get(service)?.layers ?? [])];
 assert.deepEqual(dependentNames("std.sim.ClockCtrl"), ["std.sim.SimClock", "std.sim.SimNet", "std.sim.SimPoll"]);
 assert(dependentNames("std.sys.Env").includes("std.sys.Env.Overlay"));
 assert(!dependentNames("std.sys.Net").includes("std.sim.SimNet"));
+assert(requiredBy.get("std.sys.Clock")?.functions.has("std.time.sleep"));
+assert(requiredBy.get("std.sys.Fs")?.functions.has("std.sys.Fs.Lock.release"));
+assert(requiredBy.get("std.sys.Fs")?.functions.has("std.test.find_clang"));
+assert(requiredBy.get("std.sys.Env")?.functions.has("std.test.find_clang"));
+assert(!requiredBy.get("std.sys.Clock")?.functions.has("std.test.find_clang"));
 assert(sections.get("std.sys.Host")?.declaration?.bundleLayers?.includes("std.sys.Net.Live"));
 assert(sections.get("std.sim.SimHost")?.declaration?.bundleLayers?.includes("std.sys.SimFs"));
 assert(sections.get("std.sim.NetEnv")?.declaration?.bundleLayers?.includes("std.sim.SimClock"));
@@ -218,10 +223,11 @@ try {
                     [...row.querySelectorAll("a")].map(a => [a.textContent, a.getAttribute("href")])),
                 layerNav: [...doc.querySelectorAll('aside [data-group="layer"] a')].map(a =>
                     [a.textContent, a.getAttribute("href")]),
-                dependentLinks: [...doc.querySelectorAll(".layer-dependent a")].map(a =>
-                    [a.textContent, a.getAttribute("href")]),
-                dependentNav: [...doc.querySelectorAll('aside [data-group="required-by"] a')].map(a =>
-                    [a.textContent, a.getAttribute("href")]),
+                dependentGroups: [...doc.querySelectorAll(".required-by section")].map(group => ({
+                    heading: group.querySelector("h3")?.textContent,
+                    links: [...group.querySelectorAll("a")].map(a => [a.textContent, a.getAttribute("href")]),
+                })),
+                dependentNav: !!doc.querySelector('aside a[href="#group-required-by"]'),
                 dependentCount: doc.querySelector("#group-required-by small")?.textContent,
                 layerCount: doc.querySelector("#group-layer small")?.textContent,
                 implCount: doc.querySelector("#trait-implementations small, #implementors small")?.textContent,
@@ -262,11 +268,6 @@ try {
             assert(data.links.includes("../../language.html#types--ownership"));
             assert(data.anchors.includes("std" + scalar));
         } else assert(data.title?.includes(section.name), `Unexpected reference page: ${id}`);
-        const dependents = (requiredBy.get(section.name) ?? []).map(layer => [layer.name, layer.href]);
-        assert.deepEqual(data.dependentLinks, dependents, id);
-        assert.deepEqual(data.dependentNav, dependents, id);
-        assert.equal(data.dependentCount, dependents.length ? String(dependents.length) : undefined, id);
-        assert.equal(data.shortcuts.includes("#group-required-by"), dependents.length > 0, id);
         const external = (providers.get(section.name) ?? []).map(layer => [layer.name, layer.href]);
         assert.deepEqual(data.layerLinks, external, id);
         const local = [
@@ -306,6 +307,14 @@ try {
             heading: label + " " + names.size,
             links: [...names].sort().map(name => [name, "../" + resolver.paths.get(name)]),
         });
+        const dependents = requiredBy.get(section.name);
+        assert.equal(data.dependentNav, !!dependents, id);
+        assert.equal(data.shortcuts.includes("#group-required-by"), !!dependents, id);
+        assert.equal(data.dependentCount, dependents ?
+            `(${dependents.layers.size + dependents.functions.size})` : undefined, id);
+        assert.deepEqual(data.dependentGroups, dependents ? [
+            group("Layers", dependents.layers), group("Functions", dependents.functions),
+        ].filter(g => g.links.length) : [], id);
         assert.deepEqual(data.usages, usage ? [
             group("Parameters", usage.parameters), group("Return types", usage.returns),
         ].filter(g => g.links.length) : [], id);
@@ -562,6 +571,15 @@ try {
     await page.waitForURL(base + "api/std/sys.fs.html#native_fd");
     await checkCopy("#native_fd", "link", base + "api/std/sys.fs.html#native_fd");
     await checkCopy("#read", "signature", members.find(m => m.name === "std.sys.Fs.read")!.sig!);
+    const required = page.locator(".required-by");
+    assert.equal(await required.getAttribute("open"), null);
+    await page.locator('.section-links a[href="#group-required-by"]').click();
+    assert.equal(await required.locator("a:visible").count(), 10);
+    await required.getByText("Show all", { exact: false }).click();
+    assert.equal(await required.locator("a:visible").count(), requiredBy.get("std.sys.Fs")!.functions.size);
+    assert(await required.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    await required.getByText("Show less").click();
+    assert.equal(await required.locator("a:visible").count(), 10);
     await page.locator('.section-links a[href="#group-layer"]').click();
     await page.locator(".layer-provider").getByText("std.sys.MemFs", { exact: true }).click();
     await page.waitForURL(base + "api/std/sys.html#MemFs");
@@ -578,9 +596,13 @@ try {
     await page.waitForURL(base + "api/std/sim.netenv.html");
     await page.locator(".bundle-layers").getByText("std.sys.Net", { exact: true }).click();
     await page.waitForURL(base + "api/std/sys.net.html");
+    await page.goto(base + "api/std/sys.clock.html#group-required-by");
+    await required.getByText("Show all", { exact: false }).click();
+    await required.getByText("std.time.sleep", { exact: true }).click();
+    await page.waitForURL(base + "api/std/time.html#sleep");
     await page.goto(base + "api/std/sim.clockctrl.html");
     await page.locator('.section-links a[href="#group-required-by"]').click();
-    await page.locator(".layer-dependent").getByText("std.sim.SimNet", { exact: true }).click();
+    await required.getByText("std.sim.SimNet", { exact: true }).click();
     await page.waitForURL(base + "api/std/sim.simnet.html");
     assert.deepEqual(await page.locator("main > .included-in a").allTextContents(),
         ["std.sim.NetEnv", "std.sim.SimHost"]);

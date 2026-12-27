@@ -169,36 +169,54 @@ export function traitImplementations(entries: Entry[], impls: Map<string, Set<st
     return index;
 }
 
+// Callback parameters can contain their own parentheses and effects.
+function parameters(sig: string) {
+    const start = sig.indexOf("(");
+    if (start < 0) return;
+    let end = start + 1, depth = 1;
+    while (end < sig.length && depth) {
+        const char = sig[end++];
+        if (char === "(") depth++;
+        if (char === ")") depth--;
+    }
+    if (!depth) return { start, end };
+}
+
 // Local layers already have declarations on their service page. Link other
 // providers by their full name, since different modules can export a SimClock.
-export function layerRelationships(entries: Entry[], links: ReturnType<typeof crosslinks>) {
+export function serviceRelationships(entries: Entry[], links: ReturnType<typeof crosslinks>) {
     type Layers = Map<string, { name: string; href: string }[]>;
     const provides = new Map<string, string[]>();
     const providers: Layers = new Map();
-    const requiredBy: Layers = new Map();
+    const requiredBy = new Map<string, { layers: Set<string>; functions: Set<string> }>();
     const services = new Set(entries.filter(e => e.kind === "service").map(e => e.name));
-    for (const layer of entries) {
-        if (layer.kind !== "layer") continue;
-        const owner = layer.name.slice(0, layer.name.lastIndexOf("."));
-        // Parameter types precede the final colon. Dependencies follow needs.
-        const head = layer.sig.split(/\b(?:needs|fails)\b/, 1)[0];
+    for (const entry of entries) {
+        const layer = entry.kind === "layer";
+        if (!layer && (entry.kind !== "fn" || !entry.sig.includes("needs"))) continue;
+        const needs = /\bneeds\s*\{[^}]*\}/g;
+        if (!layer) needs.lastIndex = parameters(entry.sig)?.end ?? entry.sig.length;
+        const block = needs.exec(entry.sig);
+        if (!layer && !block) continue;
+        // Layer parameter types precede the final colon. A wrapping layer
+        // can require the same service it provides.
+        const head = layer ? entry.sig.split(/\b(?:needs|fails)\b/, 1)[0] : "";
         const colon = head.lastIndexOf(":");
-        const needs = /\bneeds\s*\{[^}]*\}/.exec(layer.sig);
-        for (const { title, start } of links.signature(layer)) {
+        for (const { title, start } of links.signature(entry)) {
             if (!services.has(title)) continue;
-            const dependency = needs && start >= needs.index && start < needs.index + needs[0].length;
-            // A wrapping layer can require the same service it provides.
-            if (!dependency) {
-                if (colon < 0 || start <= colon || start >= head.length) continue;
-                const provided = provides.get(layer.name) ?? [];
-                provided.push(title);
-                provides.set(layer.name, provided);
-                if (title === owner) continue;
+            if (block && start >= block.index && start < needs.lastIndex) {
+                const users = requiredBy.get(title) ?? { layers: new Set<string>(), functions: new Set<string>() };
+                (layer ? users.layers : users.functions).add(entry.name);
+                requiredBy.set(title, users);
+                continue;
             }
-            const index = dependency ? requiredBy : providers;
-            const layers = index.get(title) ?? [];
-            layers.push({ name: layer.name, href: "../" + links.paths.get(layer.name) });
-            index.set(title, layers);
+            if (colon < 0 || start <= colon || start >= head.length) continue;
+            const provided = provides.get(entry.name) ?? [];
+            provided.push(title);
+            provides.set(entry.name, provided);
+            if (title === entry.name.slice(0, entry.name.lastIndexOf("."))) continue;
+            const layers = providers.get(title) ?? [];
+            layers.push({ name: entry.name, href: "../" + links.paths.get(entry.name) });
+            providers.set(title, layers);
         }
     }
     const includedIn = new Map<string, string[]>();
@@ -223,16 +241,9 @@ export function usedBy(sections: Map<string, Section>, callers: Map<string, Set<
         for (const entry of page.members) {
             if (entry.kind !== "fn") continue;
             const sig = entry.sig;
-            const start = sig.indexOf("(");
-            if (start < 0) continue;
-            // Callback parameters can contain their own parentheses and arrows.
-            let end = start + 1, depth = 1;
-            while (end < sig.length && depth) {
-                const char = sig[end++];
-                if (char === "(") depth++;
-                if (char === ")") depth--;
-            }
-            if (depth) continue;
+            const params = parameters(sig);
+            if (!params) continue;
+            const { start, end } = params;
             const result = sig.slice(end).match(/^\s*->\s*.*?(?=\b(?:needs|fails|requires|ensures)\b|[={]|$)/);
             const limit = end + (result?.[0].length ?? 0);
             for (const { title, start: offset } of links.signature(entry)) {
