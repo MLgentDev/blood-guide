@@ -63,3 +63,12 @@ Pull requests targeting `main` build the guide without publishing. Pushes to
 `main`, manual runs on `main` and daily runs at 04:17 UTC publish `book/`.
 Each run installs the latest tools so scheduled builds can pick up new Blood
 releases without a repository change.
+
+## License
+
+The Blood Guide generator and custom styles are distributed under the
+[MIT License](LICENSE).
+
+The upstream Blood documentation, code examples and TextMate grammar are
+copyright © 2026 Anomaly and distributed under the MIT License.
+See [Third-party notices](THIRD-PARTY-NOTICES.md) for the full notice.

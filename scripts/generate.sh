@@ -61,6 +61,10 @@ while IFS=$'\t' read -r id title; do
     printf -- '- [%s](%s.md)\n' "$title" "$id" >> "$stage/SUMMARY.md"
 done <<< "$topics"
 
+# Keep the upstream notice in the web and print editions without numbering it.
+cp THIRD-PARTY-NOTICES.md "$stage/THIRD-PARTY-NOTICES.md"
+printf '\n[Third-party notices](THIRD-PARTY-NOTICES.md)\n' >> "$stage/SUMMARY.md"
+
 # Publish only after every topic was extracted successfully.
 rm -f -- generated/*.md
 mv "$stage"/*.md generated/
