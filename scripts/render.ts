@@ -12,7 +12,7 @@ const highlighter = await bloodHighlighter(version);
 
 const sections = catalog(entries);
 const source = await sourceIndex(entries, version);
-const links = crosslinks(sections, source);
+const links = crosslinks(sections, source, highlighter.render);
 const { lines } = source;
 const kinds = new Map([
     ["variant", ["Variant", "Variants"]], ["operation", ["Operation", "Operations"]],

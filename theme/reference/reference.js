@@ -220,6 +220,12 @@ if (section) {
         if (!heading.nextElementSibling?.matches(".signature")) actions.querySelector("button").remove();
         heading.append(actions);
     }
+    for (const example of document.querySelectorAll(".api-example")) {
+        const actions = document.createElement("div");
+        actions.className = "copy-actions";
+        actions.innerHTML = '<button type="button" value="example" aria-label="Copy example">Copy</button>';
+        example.append(actions);
+    }
 
     const status = document.createElement("div");
     status.className = "copy-status";
@@ -235,9 +241,10 @@ if (section) {
         url.hash = "";
         if (id) url.hash = id;
         const name = id ? section + "." + id : section;
-        const signature = button.closest(".symbol-heading").nextElementSibling?.querySelector("pre code");
-        const values = { signature: signature?.textContent, name, link: url.href };
-        const messages = { signature: "Signature copied", name: "Name copied", link: "Link copied" };
+        const signature = button.closest(".symbol-heading")?.nextElementSibling?.querySelector("pre code");
+        const example = button.closest(".api-example")?.querySelector("pre code");
+        const values = { signature: signature?.textContent, example: example?.textContent, name, link: url.href };
+        const messages = { signature: "Signature copied", example: "Example copied", name: "Name copied", link: "Link copied" };
         try {
             await navigator.clipboard.writeText(values[button.value]);
             status.textContent = messages[button.value];

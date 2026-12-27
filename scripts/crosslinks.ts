@@ -5,7 +5,19 @@ import type { CodeLink } from "./shiki";
 const signatureKinds = new Set(["const", "struct", "enum", "refined", "trait", "service", "layer", "bundle"]);
 const identifier = /\b[A-Za-z_]\w*(?:\.\w+)*/g;
 
-export function crosslinks(sections: Map<string, Section>, source: Awaited<ReturnType<typeof sourceIndex>>) {
+function example(block: string, highlight: (code: string) => string) {
+    const match = /^<pre><code( class="language-blood")?>(.+)<\/code><\/pre>$/s.exec(block);
+    if (!match) return block;
+    const [, labeled, text] = match;
+    if (!labeled && !/^\s*(?:@derive\(|let\s+\w+\s*[:=])/.test(text)) return block;
+    // Undo Bun's code escaping once before Shiki escapes the highlighted tokens.
+    const code = text.replaceAll("&lt;", "<").replaceAll("&gt;", ">")
+        .replaceAll("&quot;", '"').replaceAll("&amp;", "&");
+    return `<pre><code class="language-blood">${highlight(code)}</code></pre>`;
+}
+
+export function crosslinks(sections: Map<string, Section>, source: Awaited<ReturnType<typeof sourceIndex>>,
+    highlight: (code: string) => string = Bun.escapeHTML) {
     const paths = new Map<string, string>();
     const signatureNames = new Set<string>();
     function register(name: string, path: string) {
@@ -63,6 +75,9 @@ export function crosslinks(sections: Map<string, Section>, source: Awaited<Retur
         const html = Bun.markdown.html(entry.doc, { noHtmlBlocks: true, noHtmlSpans: true });
         return html.replace(/<a\b[^>]*>.*?<\/a>|<pre>.*?<\/pre>|<code>(.*?)<\/code>|\[\[([\w.]+)\]\]/gs,
             (original, code, wiki) => {
+                if (original.startsWith("<pre>")) {
+                    return `<div class="api-example">${example(original, highlight)}</div>`;
+                }
                 if (!code && !wiki) return original;
                 // Keep prose and ordinary parameter names untouched.
                 const link = (word: string, explicit: boolean) => {

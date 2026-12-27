@@ -15,7 +15,22 @@ const sections = catalog(entries);
 const members = entries.flatMap(e => e.members);
 const source = await sourceIndex(entries, tag.slice(1));
 const { lines } = source;
-const resolver = crosslinks(sections, source);
+const snippets: string[] = [];
+const resolver = crosslinks(sections, source, code => {
+    snippets.push(code);
+    return Bun.escapeHTML(code);
+});
+const snippet = 'let value: Option<str> = Some("&lt; [[Vec]]")';
+const rendered = resolver.documentation({
+    name: "std.example",
+    doc: [
+        "```blood\nrun()\n```", "    @derive(std.Json)", "Another example", "    " + snippet,
+        "```js\nlet x = 1\n```", "    plain output",
+    ].join("\n\n"),
+});
+assert.deepEqual(snippets, ["run()\n", "@derive(std.Json)\n", snippet + "\n"]);
+assert.equal(rendered.match(/class="language-blood"/g)?.length, 3);
+assert(!rendered.includes("<a "), "Unexpected link in API example");
 const probe = (name: string, sig: string) => resolver.signature({ name, sig }).map(link => link.title);
 assert.deepEqual(probe("external.example", "Shared<Mutex<Atomic<u64>>>"), [
     "std.sync.Shared", "std.sync.Mutex", "std.sync.Atomic",
@@ -100,7 +115,7 @@ try {
                     documented: !!el.querySelector("p, ul, ol, blockquote"),
                 })),
                 signatures: code.map(e => e.textContent),
-                highlighted: code.every(e => e.querySelector("span[style]")),
+                highlighted: [...doc.querySelectorAll("main pre code.language-blood")].every(e => e.querySelector("span[style]")),
                 sources: [...doc.querySelectorAll(".signature > a")].map(a => a.getAttribute("href")),
             };
         }, html);
@@ -282,6 +297,13 @@ try {
     await apiSearch.press("Enter");
     await page.waitForURL(base + "api/std/sys.fs.html#native_fd");
     await checkCopy("#native_fd", "link", base + "api/std/sys.fs.html#native_fd");
+    for (const [module, id] of [["index", "Json"], ["text", "next_field"], ["sys.thread", "spawn"]]) {
+        await page.goto(base + `api/std/${module}.html#${id}`);
+        const selector = "#" + id + " .api-example";
+        const code = await page.locator(selector + " pre code").textContent();
+        assert(code);
+        await checkCopy(selector, "example", code);
+    }
     await page.goto(base + "api/std/map.html");
     await page.locator('main p a[title="std.Map.remove"]').first().click();
     await page.waitForURL(base + "api/std/map.html#remove");
