@@ -52,7 +52,7 @@ assert.equal(rendered.match(/class="language-blood"/g)?.length, 3);
 assert(!rendered.includes("<a "), "Unexpected link in API example");
 const probe = (name: string, sig: string) => resolver.signature({ name, sig }).map(link => link.title);
 assert.deepEqual(probe("std.rt.atomic_load_at", "Ordering"), ["std.sync.Ordering"]);
-const { providers, requiredBy } = layerRelationships(entries, resolver);
+const { providers, requiredBy, provides } = layerRelationships(entries, resolver);
 const providerNames = (service: string) => providers.get(service)?.map(layer => layer.name) ?? [];
 assert.deepEqual(providerNames("std.sys.Fs"), ["std.sys.MemFs", "std.sys.SimFs", "std.sys.SystemFs"]);
 assert(providerNames("std.sys.VolumeSwap").includes("std.sys.MemFs"));
@@ -64,6 +64,11 @@ const dependentNames = (service: string) => requiredBy.get(service)?.map(layer =
 assert.deepEqual(dependentNames("std.sim.ClockCtrl"), ["std.sim.SimClock", "std.sim.SimNet", "std.sim.SimPoll"]);
 assert(dependentNames("std.sys.Env").includes("std.sys.Env.Overlay"));
 assert(!dependentNames("std.sys.Net").includes("std.sim.SimNet"));
+assert(sections.get("std.sys.Host")?.declaration?.bundleLayers?.includes("std.sys.Net.Live"));
+assert(sections.get("std.sim.SimHost")?.declaration?.bundleLayers?.includes("std.sys.SimFs"));
+assert(sections.get("std.sim.NetEnv")?.declaration?.bundleLayers?.includes("std.sim.SimClock"));
+assert.deepEqual(provides.get("std.sim.SimNet"), ["std.sys.Net"]);
+assert.deepEqual(provides.get("std.sys.Net.Live"), ["std.sys.Net"]);
 const implementations = traitImplementations(entries, impls, resolver);
 for (const [type, name] of [
     ["bool", "std.Eq_for_bool"], ["i32", "std.Eq_for_i32"], ["str", "std.Eq_for_str"],
@@ -204,6 +209,8 @@ try {
                 shortcuts: [...doc.querySelectorAll(".section-links a")].map(a => a.getAttribute("href")),
                 layerLinks: [...doc.querySelectorAll(".layer-provider a")].map(a =>
                     [a.textContent, a.getAttribute("href")]),
+                bundleRows: [...doc.querySelectorAll(".bundle-layers tbody tr")].map(row =>
+                    [...row.querySelectorAll("a")].map(a => [a.textContent, a.getAttribute("href")])),
                 layerNav: [...doc.querySelectorAll('aside [data-group="layer"] a')].map(a =>
                     [a.textContent, a.getAttribute("href")]),
                 dependentLinks: [...doc.querySelectorAll(".layer-dependent a")].map(a =>
@@ -265,7 +272,14 @@ try {
                 return [name, "#" + name];
             }),
         ];
-        assert.deepEqual(data.layerNav, [...local, ...external], id);
+        const bundle = section.declaration?.bundleLayers ?? [];
+        const symbolLink = (name: string) => [name, "../" + resolver.paths.get(name)];
+        assert.deepEqual(data.bundleRows, bundle.map(name => {
+            const services = provides.get(name);
+            assert(services?.length, `Missing service for ${name}`);
+            return [name, ...services].map(symbolLink);
+        }), id);
+        assert.deepEqual(data.layerNav, [...local, ...external, ...bundle.map(symbolLink)], id);
         assert.equal(data.layerCount, data.layerNav.length ? String(data.layerNav.length) : undefined, id);
         const implEntries = implementations.get(section.name) ?? [];
         const isTrait = section.declaration?.kind === "trait";
@@ -543,6 +557,14 @@ try {
     await page.locator('#MemFs code a[title="std.sys.VolumeSwap"]').first().click();
     await page.waitForURL(base + "api/std/sys.volumeswap.html");
     assert(await page.locator('.layer-provider a[href="../std/sys.html#MemFs"]').isVisible());
+    await page.goto(base + "api/std/sys.html#Host");
+    await page.waitForURL(base + "api/std/sys.host.html");
+    await page.locator(".bundle-layers").getByText("std.sys.Net.Live", { exact: true }).click();
+    await page.waitForURL(base + "api/std/sys.net.html#Live");
+    await page.goto(base + "api/std/sim.html#NetEnv");
+    await page.waitForURL(base + "api/std/sim.netenv.html");
+    await page.locator(".bundle-layers").getByText("std.sys.Net", { exact: true }).click();
+    await page.waitForURL(base + "api/std/sys.net.html");
     await page.goto(base + "api/std/sim.clockctrl.html");
     await page.locator('.section-links a[href="#group-required-by"]').click();
     await page.locator(".layer-dependent").getByText("std.sim.SimNet", { exact: true }).click();

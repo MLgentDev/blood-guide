@@ -76,7 +76,10 @@ article > :last-child { margin-bottom: 0; }
 .copy-icon::before { display: block; height: 20px; }
 .signature > a { font-size: 1.4rem; margin-left: auto; padding-right: 1rem; }
 .row { display: flex; justify-content: space-between; gap: 1em; padding-block: .8em; }
-.row a { font-family: var(--mono-font); }
+.bundle-layers { width: 100%; table-layout: fixed; margin-top: 1em; }
+.bundle-layers th { text-align: left; }
+.bundle-layers td { overflow-wrap: anywhere; }
+.row a, .bundle-layers a { font-family: var(--mono-font); }
 .row span, footer { font-size: 1.4rem; }
 footer { margin-top: 3em; }
 @media (max-width: 1079px) {

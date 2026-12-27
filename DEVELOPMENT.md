@@ -36,7 +36,7 @@ The generator runs `blood map --json --sig std` in a temporary Blood package.
 It includes public declarations in `std/`, including namespaces such as `cli`,
 and reads full signatures and comments with `blood show --json --sig --docs`.
 Qualified names determine the module hierarchy. Types with members, public
-traits and public services get their own pages. Trait methods and service
+traits, services and bundles get their own pages. Trait methods and service
 operations use local anchors such as `std/eq.html#eq` and
 `std/sys.fssys.html#mkdir`. The search index also resolves older module
 fragments such as `std/index.html#Eq.eq` and `std/sys.html#FsSys.mkdir`.
@@ -55,6 +55,11 @@ undocumented ones. The generator finds function names in the declarations
 returned by `blood show --json`, then requests their signatures and comments
 in batches with `blood show --json --sig --docs`. It skips functions marked
 `priv`.
+
+Bundle pages list layers in declaration order and link to the services each
+layer provides. The generator reads the full declaration from `blood show
+--json` because `--sig` omits the layer list. It resolves unqualified names
+within the bundle namespace and checks each layer against the public API.
 
 On service pages, **Layers** includes local declarations and links to layers
 from other namespaces. The generator reads the services after the layer

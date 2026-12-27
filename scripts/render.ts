@@ -14,7 +14,7 @@ const highlighter = await bloodHighlighter(version);
 const source = await sourceIndex(entries, version);
 const { builtins, scalars } = builtinTypes(sections, highlighter.isBuiltin);
 const links = crosslinks(sections, source, builtins, highlighter.render);
-const { providers, requiredBy } = layerRelationships(entries, links);
+const { providers, requiredBy, provides } = layerRelationships(entries, links);
 const implementations = traitImplementations(entries, impls, links);
 const usages = usedBy(sections, callers, links);
 const { lines } = source;
@@ -185,6 +185,19 @@ function sectionPage(section: Section) {
             }
         }
         nav += sidebarGroup(key, label, items.length, itemsNav);
+    }
+    const layers = section.declaration?.bundleLayers;
+    if (layers?.length) {
+        const link = (name: string) => `<a href="../${links.paths.get(name)}">${escape(name)}</a>`;
+        const items = layers.map(name => `<li class="chapter-item">${link(name)}</li>`);
+        nav += sidebarGroup("layer", "Layers", layers.length, items.join(""));
+        const rows = layers.map(name => {
+            const services = provides.get(name) ?? [];
+            return `<tr><td>${link(name)}</td><td>${services.map(link).join(", ")}</td></tr>`;
+        });
+        body += `<h2 id="group-layer">Layers <small>${layers.length}</small></h2>
+            <table class="bundle-layers"><thead><tr><th>Layer</th><th>Provides</th></tr></thead>
+            <tbody>${rows.join("")}</tbody></table>`;
     }
     for (const link of related) nav += `<li class="chapter-item">${link}</li>`;
     if (implsForPage) {

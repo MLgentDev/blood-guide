@@ -5,7 +5,7 @@ import { join } from "node:path";
 type SymbolInfo = { name: string; visibility: string; file: string; kind: string };
 type MemberDoc = { name: string; doc: string; ty?: string };
 export type Member = MemberDoc & { kind: "field" | "variant" | "operation" | "trait-method"; sig?: string };
-export type Entry = { name: string; kind: string; sig: string; file: string; doc: string; members: Member[] };
+export type Entry = { name: string; kind: string; sig: string; file: string; doc: string; members: Member[]; bundleLayers?: string[] };
 type Shown = Omit<Entry, "kind" | "members"> & { member_docs: MemberDoc[]; text: string };
 
 // Blood 0.0.25 only prints visibility in the text alongside member_docs.
@@ -52,8 +52,8 @@ async function signatures(dir: string, names: string[]) {
 
 // member_docs omits undocumented functions and includes private ones. Discover
 // names in the owner's declaration, then ask Blood for each actual signature.
-async function addFunctions(dir: string, entries: Entry[]) {
-    const owners = new Map(entries.filter(e => e.kind === "service" || e.kind === "trait").map(e => [e.name, e]));
+async function addDeclarationDetails(dir: string, entries: Entry[]) {
+    const owners = new Map(entries.filter(e => ["service", "trait", "bundle"].includes(e.kind)).map(e => [e.name, e]));
     if (!owners.size) return;
     const result = await Bun.$`blood show --json ${[...owners.keys()]}`.cwd(dir).json();
     const items: { name: string; text: string }[] = result.items ?? [result];
@@ -62,6 +62,20 @@ async function addFunctions(dir: string, entries: Entry[]) {
     for (const owner of owners.values()) {
         const text = declarations.get(owner.name);
         if (!text) throw new Error(`Missing declaration: ${owner.name}`);
+        if (owner.kind === "bundle") {
+            // Blood's short signature omits the layer list. Keep declaration order.
+            const body = text.match(/^pub (?:layer|bundle) [\w.]+\s*=\s*\{([^}]*)\}/m)?.[1];
+            if (body === undefined) throw new Error(`Missing layer list: ${owner.name}`);
+            const namespace = owner.name.slice(0, owner.name.lastIndexOf("."));
+            owner.bundleLayers = body.split(",").map(s => s.trim()).filter(Boolean).map(name => {
+                const qualified = name.includes(".") ? name : namespace + "." + name;
+                if (!entries.some(e => e.kind === "layer" && e.name === qualified)) {
+                    throw new Error(`Unknown layer in ${owner.name}: ${name}`);
+                }
+                return qualified;
+            });
+            continue;
+        }
         // Match direct members, including target attributes and escaped names.
         const fn = /^    (?:@\w+(?:\([^\n)]*\))?[ \t]+)*(?:(?:pub|priv)[ \t]+)?fn[ \t]+(?:r#)?(\w+)/gm;
         for (const [, name] of text.matchAll(fn)) functions.set(owner.name + "." + name, owner);
@@ -94,7 +108,7 @@ export async function extract() {
             const members = kind === "struct" || kind === "enum" ? typedMembers(entry, kind) : [];
             entries.push({ ...entry, kind, members });
         }
-        await addFunctions(dir, entries);
+        await addDeclarationDetails(dir, entries);
         const sections = catalog(entries);
         const types = [...sections.values()].filter(s =>
             s.declaration && ["struct", "enum", "refined"].includes(s.declaration.kind)).map(s => s.name);
@@ -128,7 +142,8 @@ export type Section = {
 };
 
 export function memberCount(section: Section) {
-    return section.children.length + section.members.length + (section.declaration?.members.length ?? 0);
+    return section.children.length + section.members.length + (section.declaration?.members.length ?? 0)
+        + (section.declaration?.bundleLayers?.length ?? 0);
 }
 
 export function shortName(name: string) {
@@ -151,9 +166,8 @@ export function catalog(entries: Entry[]) {
     }
     for (const { name, kind } of entries) {
         if (!/^[\w]+(?:\.[\w]+)+$/.test(name)) throw new Error(`Invalid qualified symbol: ${name}`);
-        // Trait methods and service operations are nested members, so their
-        // owners need pages even when they have no qualified child entries.
-        const standalone = kind === "trait" || kind === "service";
+        // These declarations need pages even without qualified child entries.
+        const standalone = kind === "trait" || kind === "service" || kind === "bundle";
         section(standalone ? name : name.slice(0, name.lastIndexOf(".")));
     }
     for (const entry of entries) {

@@ -173,6 +173,7 @@ export function traitImplementations(entries: Entry[], impls: Map<string, Set<st
 // providers by their full name, since different modules can export a SimClock.
 export function layerRelationships(entries: Entry[], links: ReturnType<typeof crosslinks>) {
     type Layers = Map<string, { name: string; href: string }[]>;
+    const provides = new Map<string, string[]>();
     const providers: Layers = new Map();
     const requiredBy: Layers = new Map();
     const services = new Set(entries.filter(e => e.kind === "service").map(e => e.name));
@@ -187,14 +188,20 @@ export function layerRelationships(entries: Entry[], links: ReturnType<typeof cr
             if (!services.has(title)) continue;
             const dependency = needs && start >= needs.index && start < needs.index + needs[0].length;
             // A wrapping layer can require the same service it provides.
-            if (!dependency && (colon < 0 || start <= colon || start >= head.length || title === owner)) continue;
+            if (!dependency) {
+                if (colon < 0 || start <= colon || start >= head.length) continue;
+                const provided = provides.get(layer.name) ?? [];
+                provided.push(title);
+                provides.set(layer.name, provided);
+                if (title === owner) continue;
+            }
             const index = dependency ? requiredBy : providers;
             const layers = index.get(title) ?? [];
             layers.push({ name: layer.name, href: "../" + links.paths.get(layer.name) });
             index.set(title, layers);
         }
     }
-    return { providers, requiredBy };
+    return { providers, requiredBy, provides };
 }
 
 export type Usage = { parameters: Set<string>; returns: Set<string> };
