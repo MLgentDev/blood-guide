@@ -2,7 +2,7 @@
 const root = new URL(".", document.currentScript.src);
 const [toggle, search, printPage] = document.querySelectorAll(".site-tools button");
 const menu = document.querySelector("aside details");
-const narrow = matchMedia("(max-width: 760px)");
+const narrow = matchMedia("(max-width: 1079px)");
 toggle.setAttribute("aria-controls", "api-navigation");
 function setMenu(open) {
     menu.open = open;

@@ -1,3 +1,18 @@
+/* Match mdBook's default and Tomorrow Night code surfaces in both renderers. */
+:root { --code-bg: #f6f7f6; }
+@media screen {
+    .coal { --code-bg: #1d1f21; }
+}
+main pre code.language-blood,
+main :not(pre) > code {
+    background: var(--code-bg);
+}
+main :not(pre) > code {
+    color: var(--inline-code-color);
+    padding: .1em .3em;
+    border-radius: 3px;
+}
+
 main pre code {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
@@ -30,5 +45,5 @@ main pre code {
 @media screen {
     .has-site-header #mdbook-search-wrapper.hidden { display: block !important; }
     #mdbook-search-wrapper.hidden .searchresults-outer { display: none; }
-    #mdbook-searchbar-outer { padding-top: 24px; }
+    .searchbar-outer { padding-top: 24px; }
 }

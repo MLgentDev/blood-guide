@@ -54,8 +54,8 @@ mdBook, where search and the print view cover the guide chapters.
 
 Both sections remember the selected theme. Use the sun for Light, the monitor
 for Auto (follow your system), or the moon for Dark. Both dark modes use
-mdBook’s Coal palette. The build copies the installed mdBook
-palettes into the reference with `mdbook init --theme`.
+mdBook’s Coal palette. The build uses `mdbook init --theme` to copy the installed
+mdBook styles, fonts and font licenses into the reference.
 
 The generator creates a temporary Blood package, discovers
 public symbols with `blood map --sig`, then retrieves signatures and comments

@@ -68,9 +68,14 @@ while IFS=$'\t' read -r id title; do
 done <<< "$topics"
 
 bun scripts/render.ts "$stage" "$version"
-# Use the same theme variables as the installed mdBook, including in preview.
+# Reuse the installed mdBook styles and bundled fonts in the static reference.
 mdbook init --theme --force --title Blood "$stage/mdbook" >/dev/null
-cp "$stage/mdbook/theme/css/variables.css" "$stage/api/"
+theme="$stage/mdbook/theme"
+cp "$theme"/css/{variables,general,chrome}.css "$stage/api/"
+cp -R "$theme/fonts" "$stage/api/"
+# Static pages bypass mdBook's resource helper. Resolve the local font URLs.
+sed -E 's@[{][{] resource "fonts/([^"]+)" [}][}]@\1@g' "$theme/fonts/fonts.css" > "$stage/api/fonts/fonts.css"
+cp theme/code.css "$stage/api/"
 cp theme/shared/navigation.{css,js} "$stage/api/"
 
 # Keep the upstream notice in the web and print editions without numbering it.

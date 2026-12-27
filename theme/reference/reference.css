@@ -1,71 +1,80 @@
-html {
-    color-scheme: var(--color-scheme);
-    --muted: var(--sidebar-fg);
-    --line: var(--table-border-color);
-    --panel: var(--sidebar-bg);
-    --link: var(--links);
-    --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
-    --bar: var(--menu-bar-height);
-    scroll-padding-top: calc(var(--bar) + 1rem);
+.layout {
+    display: grid;
+    grid-template-columns: calc(var(--sidebar-width) + var(--sidebar-resize-indicator-width)) minmax(0, 1fr);
 }
-* { box-sizing: border-box; }
-body { margin: 0; color: var(--fg); background: var(--bg); font: 16px/1.55 system-ui, sans-serif; }
-a { color: var(--link); text-decoration: none; }
-a:hover { text-decoration: underline; }
-summary { cursor: pointer; }
-.layout { display: grid; grid-template-columns: 280px minmax(0, 1fr); }
 aside {
-    position: sticky; top: var(--bar); height: calc(100vh - var(--bar)); overflow: auto;
-    background: var(--panel); border-right: 1px solid var(--line); padding: 1.5rem;
+    position: sticky;
+    top: var(--menu-bar-height);
+    height: calc(100vh - var(--menu-bar-height));
+    width: var(--sidebar-width);
+    box-sizing: border-box;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 10px;
+    background: var(--sidebar-bg);
+    color: var(--sidebar-fg);
+    font-size: .875em;
+    overflow-wrap: anywhere;
 }
-summary { display: none; }
-aside nav a { display: block; font: .89rem/1.85 var(--mono); overflow-wrap: anywhere; }
-aside nav h2 { font-size: .95rem; margin: 1.25rem 0 .35rem; }
-aside nav .back { font: inherit; margin-bottom: 1rem; }
-aside nav .current { font-size: 1.1rem; font-weight: bold; color: var(--fg); }
-main { width: 100%; max-width: 1050px; padding: 24px clamp(1.25rem, 4vw, 4rem); overflow-wrap: anywhere; }
+summary { cursor: pointer; }
+.js aside summary, .js aside:has(details:not([open])) { display: none; }
+.layout:has(details:not([open])) { display: block; }
+.chapter a[aria-current="location"] { color: var(--sidebar-active); }
+.chapter .chapter-item + .part-title { margin-top: 1.25em; }
+.reference-page { padding-inline: var(--page-padding); }
+
 .search { position: relative; }
 #results {
-    width: 100%; padding: .65rem 1rem; border-radius: 6px; border: 1px solid var(--line);
-    color: var(--fg); background: var(--bg); font: inherit;
+    position: absolute;
+    z-index: 1;
+    inset-inline: 0;
+    max-height: 55vh;
+    overflow: auto;
+    padding: 10px 16px;
+    border-radius: 6px;
+    border: 1px solid var(--table-border-color);
+    background: var(--bg);
+    box-shadow: 0 8px 18px #0002;
 }
-#results { position: absolute; z-index: 1; max-height: 55vh; overflow: auto; box-shadow: 0 8px 18px #0002; }
-#results a { display: block; padding: .4rem; font: .95rem var(--mono); }
-#results a:hover { background: var(--panel); }
-h1 { margin: 1.6rem 0 1rem; font-size: 2rem; letter-spacing: -.03em; }
-h1 span, small, .row span { color: var(--muted); font-weight: 400; }
-main h2 { margin: 2rem 0 0; border-bottom: 1px solid var(--line); padding-bottom: .35rem; font-size: 1.35rem; }
-small { font: .85rem var(--mono); margin-left: .35rem; }
-article { padding: 1.4rem 0; border-bottom: 1px solid var(--line); }
-article:target h3 a { text-decoration: underline; text-underline-offset: .25rem; }
-h3 { margin: 0 0 .6rem; font: bold 1.15rem var(--mono); }
-p { max-width: 80ch; margin: .85rem 0 0; }
-code { font: .9rem/1.6 var(--mono); }
-p code { background: var(--panel); padding: .12em .25em; }
-.signature { display: flex; gap: .75rem; align-items: baseline; background: var(--panel); padding: .8rem 1rem; border-radius: 5px; }
-.signature a { font-size: .85rem; margin-left: auto; }
-pre { margin: 0; white-space: pre-wrap; min-width: 0; }
-:is(.navy, .coal, .ayu) .signature span { color: var(--shiki-dark) !important; }
-.row { display: flex; justify-content: space-between; padding: .8rem .25rem; border-bottom: 1px solid var(--line); }
-.row a { font: bold 1rem/1.55 var(--mono); }
-.row span, footer { font-size: .9rem; }
-footer { margin-top: 3rem; }
-@media (max-width: 760px) {
+#results a {
+    display: block;
+    padding: .4em;
+    font: var(--code-font-size) var(--mono-font);
+    text-decoration: none;
+    overflow-wrap: anywhere;
+}
+#results a:hover { background: var(--sidebar-bg); }
+a { color: var(--links); }
+h1 span, small, .row span { color: var(--sidebar-fg); font-weight: 400; }
+main h2 { margin-bottom: 0; }
+small { font: 1.4rem var(--mono-font); margin-left: .4em; }
+article, .row, main h2 { border-bottom: 1px solid var(--table-border-color); }
+article { padding-block: 1.3em; }
+article > :last-child { margin-bottom: 0; }
+article:target h3 a { text-decoration: underline; text-underline-offset: .25em; }
+article h3 { margin: 0 0 .6em; }
+.signature {
+    display: flex;
+    gap: 1rem;
+    align-items: baseline;
+    background: var(--code-bg);
+}
+.signature pre { margin: 0; min-width: 0; }
+.signature a { font-size: 1.4rem; margin-left: auto; padding-right: 1rem; }
+.row { display: flex; justify-content: space-between; gap: 1em; padding-block: .8em; }
+.row a { font-family: var(--mono-font); }
+.row span, footer { font-size: 1.4rem; }
+footer { margin-top: 3em; }
+@media (max-width: 1079px) {
     .layout { display: block; }
-    aside { position: static; height: auto; max-height: 55vh; border: 0; padding: .7rem 1rem; }
-    summary { display: list-item; }
-    aside nav { padding-top: 1rem; }
-    main { padding: 24px 15px; }
-    h1 { font-size: 1.6rem; }
-    .signature { display: block; padding: .8rem; }
-    .signature a { display: inline-block; margin-top: .5rem; }
+    aside { position: static; width: auto; height: auto; max-height: 55vh; }
+}
+@media (max-width: 600px) {
+    .signature { display: block; }
+    .signature a { display: inline-block; padding: 0 1rem 1rem; }
 }
 @media print {
     aside, header, .search, footer { display: none; }
     .layout { display: block; }
     article { break-inside: avoid; }
 }
-aside nav a[aria-current="location"] { color: var(--fg); font-weight: bold; border: 0; line-height: 1.85; }
-.js aside summary { display: none; }
-.layout:has(details:not([open])) { display: block; }
-.js aside:has(details:not([open])) { display: none; }

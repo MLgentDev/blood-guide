@@ -37,6 +37,21 @@ try {
     for (const id of chapters) assert(toc.includes(base + id + ".html"), `Missing chapter: ${id}`);
     const anchors = new Map<string, Set<string>>();
     const links = new Map<string, string>();
+    const layout = () => page.evaluate(() => {
+        const measure = (selector: string) => {
+            const element = document.querySelector(selector)!;
+            const { x, y, width } = element.getBoundingClientRect();
+            const { fontFamily, fontSize } = getComputedStyle(element);
+            return { x, y, width, fontFamily, fontSize };
+        };
+        return {
+            heading: measure("main h1"),
+            search: measure("input[type=search]"),
+            sidebar: measure("#mdbook-sidebar, #api-navigation"),
+            chapter: measure(".chapter .part-title"),
+        };
+    });
+    const referenceLayout = new Map<number, Awaited<ReturnType<typeof layout>>>();
     let examples = 0;
     let signatures = 0;
     for (const id of [...pages, "THIRD-PARTY-NOTICES", "index", "print"]) {
@@ -76,6 +91,8 @@ try {
                 await page.evaluate(() => document.fonts.ready);
             }
             if (id === "index" || id === "api/index") {
+                if (id === "api/index") referenceLayout.set(width, await layout());
+                else assert.deepEqual(await layout(), referenceLayout.get(width), `Layout differs at ${width}px`);
                 const current = page.locator(".site-header [aria-current]");
                 assert.equal(await current.textContent(), id === "index" ? "Guide" : "Standard Library");
                 const release = page.locator(".site-header .version");
@@ -108,7 +125,7 @@ try {
     await page.locator(".library-link").click();
     await page.waitForURL(base + "api/index.html");
     assert.equal(signatures, entries.length);
-    assert.equal(await page.locator(".chapter").count(), 0);
+    assert.equal(await page.locator("#mdbook-sidebar").count(), 0);
     await page.getByRole("button", { name: "Search", exact: true }).click();
     assert(await page.locator("input[type=search]").evaluate(node => node === document.activeElement));
     await page.evaluate(() => { window.print = () => document.body.dataset.printed = "yes"; });
