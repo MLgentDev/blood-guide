@@ -21,28 +21,14 @@ main pre code {
     }
 }
 
-/* Keep the release link visible when the book title no longer fits. */
-.menu-title:has(> a) {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-}
+/* The shared header takes over the toolbar's space and controls. */
+.has-site-header #mdbook-menu-bar,
+.has-site-header #mdbook-menu-bar-hover-placeholder { display: none; }
+.has-site-header .page { margin-block-start: 0; }
+.has-site-header .sidebar { top: var(--menu-bar-height); }
 
-.menu-title > span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    margin-right: 0.25em;
-}
-
-.menu-title > a {
-    flex: none;
-    color: var(--links);
-    font-size: 0.8em;
-    font-weight: normal;
-}
-
-@media (max-width: 600px) {
-    .menu-title > span {
-        display: none;
-    }
+@media screen {
+    .has-site-header #mdbook-search-wrapper.hidden { display: block !important; }
+    #mdbook-search-wrapper.hidden .searchresults-outer { display: none; }
+    #mdbook-searchbar-outer { padding-top: 24px; }
 }

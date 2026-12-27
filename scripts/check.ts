@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
+import { extract, belongsTo, pagePath, pages as roots } from "./reference";
 
 // Render the actual build under its Pages subpath, without a running preview.
 const base = "https://guide.test/blood-guide/";
@@ -7,9 +8,12 @@ const tag = "v" + (await Bun.file("generated/.blood-version").text()).trim();
 const { topics } = await Bun.$`blood guide list --json`.json();
 const chapters: string[] = topics.map((topic: { id: string }) => topic.id);
 assert(chapters.length > 0, "Blood returned no topics");
+const entries = await extract();
+const references = new Map(roots.map(root => ["api/" + pagePath(root).slice(0, -5), root]));
+const pages = [...chapters, "api/index", ...references.keys()];
 const browser = await chromium.launch();
 try {
-    const page = await browser.newPage({ viewport: { width: 1440, height: 844 } });
+    const page = await browser.newPage({ viewport: { width: 1440, height: 844 }, colorScheme: "light" });
     const errors: string[] = [];
     page.on("pageerror", error => errors.push(error.message));
     page.on("response", response => {
@@ -25,21 +29,25 @@ try {
     });
 
     await page.goto(base);
-    assert(await page.locator('a[href="https://github.com/MLgentDev/blood-guide"]').isVisible(), "Missing repository icon");
+    assert.deepEqual(await page.locator(".chapter .part-title").allTextContents(),
+        ["Language Guide"]);
+    assert(await page.locator('.site-header a[href="https://github.com/MLgentDev/blood-guide"]').isVisible(), "Missing repository icon");
     const toc = await page.locator(".chapter a").evaluateAll(links => links.map(a => (a as HTMLAnchorElement).href));
+    assert(!toc.some(link => link.startsWith(base + "api/")), "API pages in guide sidebar");
     for (const id of chapters) assert(toc.includes(base + id + ".html"), `Missing chapter: ${id}`);
     const anchors = new Map<string, Set<string>>();
     const links = new Map<string, string>();
     let examples = 0;
-    for (const id of [...chapters, "THIRD-PARTY-NOTICES", "index", "print"]) {
+    let signatures = 0;
+    for (const id of [...pages, "THIRD-PARTY-NOTICES", "index", "print"]) {
         const url = base + id + ".html";
         await page.setViewportSize({ width: 1440, height: 844 });
         await page.goto(url);
         await page.evaluate(() => document.fonts.ready);
         const main = page.locator("main");
         assert(await main.locator("h1").count(), `Empty page: ${id}`);
-        anchors.set(url, new Set(await main.locator("[id]").evaluateAll(nodes => nodes.map(n => n.id))));
-        for (const href of await main.locator("a[href]").evaluateAll(nodes => nodes.map(a => (a as HTMLAnchorElement).href))) {
+        anchors.set(url, new Set(await page.locator("[id]").evaluateAll(nodes => nodes.map(n => n.id))));
+        for (const href of await page.locator("a[href]").evaluateAll(nodes => nodes.map(a => (a as HTMLAnchorElement).href))) {
             if (href.startsWith("https://guide.test/")) links.set(href, id);
         }
 
@@ -49,6 +57,15 @@ try {
             const expected = [...md.matchAll(/^(?:`{3,}|~{3,})blood *\n([\s\S]*?)^(?:`{3,}|~{3,}) *$/gm)].map(m => m[1]);
             assert.deepEqual(await code.allTextContents(), expected, `Code changed in ${id}`);
             examples += expected.length;
+        } else if (references.has(id)) {
+            const root = references.get(id)!;
+            assert((await main.locator("h1").innerText()).includes(root), `Unexpected reference page: ${id}`);
+            const expected = entries.filter(entry => belongsTo(entry.name, root));
+            assert.deepEqual((await code.allTextContents()).sort(), expected.map(e => e.sig).sort(), `Signatures changed in ${id}`);
+            const sources = main.locator(".signature a");
+            const urls = await sources.evaluateAll(nodes => nodes.map(a => (a as HTMLAnchorElement).href));
+            assert.deepEqual(urls.sort(), expected.map(e => `https://github.com/anomalyco/blood/blob/${tag}/${e.file}`).sort());
+            signatures += expected.length;
         }
         const highlighted = await code.evaluateAll(nodes => nodes.every(node => node.querySelector("span[style]")));
         assert(highlighted, `Missing highlighting in ${id}`);
@@ -58,8 +75,10 @@ try {
                 await page.reload();
                 await page.evaluate(() => document.fonts.ready);
             }
-            if (id === "index") {
-                const release = page.locator(".menu-title a");
+            if (id === "index" || id === "api/index") {
+                const current = page.locator(".site-header [aria-current]");
+                assert.equal(await current.textContent(), id === "index" ? "Guide" : "Standard Library");
+                const release = page.locator(".site-header .version");
                 assert.equal(await release.getAttribute("href"), `https://github.com/anomalyco/blood/releases/tag/${tag}`);
                 assert.equal(await release.textContent(), tag);
                 await release.click({ trial: true, timeout: 3000 });
@@ -77,11 +96,70 @@ try {
         assert(ids && (!hash || ids.has(decodeURIComponent(hash))), `Broken link in ${source}: ${href}`);
     }
     await page.goto(base);
+    const search = page.locator("#mdbook-searchbar");
+    assert(await search.isVisible());
+    await search.click();
+    await search.pressSequentially("ownership");
+    await page.locator('#mdbook-searchresults a[href*="ownership.html"]').first().waitFor({ timeout: 5000 });
+    await page.keyboard.press("Escape");
     await page.click("#mdbook-search-toggle");
-    await page.locator("#mdbook-searchbar").pressSequentially("ownership");
-    await page.locator("#mdbook-searchresults a").first().waitFor({ timeout: 5000 });
+    assert(await search.evaluate(node => node === document.activeElement));
+    await page.goto(base);
+    await page.locator(".library-link").click();
+    await page.waitForURL(base + "api/index.html");
+    assert.equal(signatures, entries.length);
+    assert.equal(await page.locator(".chapter").count(), 0);
+    await page.getByRole("button", { name: "Search", exact: true }).click();
+    assert(await page.locator("input[type=search]").evaluate(node => node === document.activeElement));
+    await page.evaluate(() => { window.print = () => document.body.dataset.printed = "yes"; });
+    await page.getByRole("button", { name: "Print this page" }).click();
+    assert.equal(await page.locator("body").getAttribute("data-printed"), "yes");
+    await page.locator("input[type=search]").fill("std.Vec.push");
+    await page.getByRole("link", { name: "std.Vec.push", exact: true }).click();
+    await page.waitForURL(base + "api/std/vec.html#push");
+    const picker = page.getByLabel("Color theme");
+    const choose = (name: string) => picker.getByRole("button", { name, exact: true }).click();
+    const selected = () => picker.locator('[aria-pressed="true"]').getAttribute("aria-label");
+    assert.equal(await picker.getByRole("button").count(), 3);
+    await choose("Dark");
+    assert(await page.locator("html.coal").count());
+    await page.getByRole("button", { name: "Toggle navigation" }).click();
+    await page.locator('nav a[href="#len"]').click();
+    await page.waitForURL(base + "api/std/vec.html#len");
+    assert(!await page.locator("aside nav").isVisible(), "Mobile navigation stayed open");
+    await page.getByRole("link", { name: "Guide", exact: true }).click();
+    await page.waitForURL(base + "index.html");
+    assert(await page.locator("html.coal").count());
+
+    await page.click("#mdbook-sidebar-toggle");
+    assert(await page.locator("#mdbook-sidebar-toggle-anchor").isChecked());
+    await page.click("#mdbook-sidebar-toggle");
+    await page.locator('.site-tools a[href="print.html"]').click({ trial: true });
+    const palette = () => page.evaluate(() => {
+        const style = getComputedStyle(document.documentElement);
+        return ["--bg", "--fg", "--sidebar-bg", "--links"].map(key => style.getPropertyValue(key));
+    });
+    for (const theme of ["Light", "Dark", "Auto"]) {
+        await choose(theme);
+        assert(await page.locator("html." + (theme === "Dark" ? "coal" : "light")).count());
+        const colors = await palette();
+        await page.locator(".library-link").click();
+        await page.waitForURL(base + "api/index.html");
+        assert.equal(await selected(), theme);
+        assert.deepEqual(await palette(), colors, "Palette mismatch for " + theme);
+        if (theme === "Auto") {
+            await page.emulateMedia({ colorScheme: "dark" });
+            await page.waitForSelector("html.coal");
+        }
+        await page.locator(".guide-link").click();
+        await page.waitForURL(base + "index.html");
+        assert.equal(await selected(), theme);
+    }
+    assert(await page.locator("html.coal").count());
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.waitForSelector("html.light");
     assert.deepEqual(errors, []);
-    console.log(`Checked ${chapters.length} chapters, ${examples} examples, ${links.size} internal links and search.`);
+    console.log(`Checked ${chapters.length} chapters, ${examples} examples, ${signatures} API signatures, ${links.size} internal links and search.`);
 } finally {
     await browser.close();
 }

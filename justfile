@@ -5,8 +5,9 @@ default:
 # Generate and serve the guide locally
 blood-guide: (_mdbook "serve")
 
-# Extract chapters and navigation from the installed Blood CLI
+# Generate the guide and standalone standard library reference
 generate:
+    bun install --frozen-lockfile --ignore-scripts
     bash scripts/generate.sh
 
 # Generate the guide and build static HTML
@@ -18,7 +19,6 @@ check: build
     bun scripts/check.ts
 
 _mdbook command: generate
-    bun install --frozen-lockfile --ignore-scripts
     @title=$(sed -En 's/^title = "(.*)"$/\1/p' book.toml); \
     MDBOOK_BOOK__TITLE="$title · v$(cat generated/.blood-version)" mdbook {{command}}
 

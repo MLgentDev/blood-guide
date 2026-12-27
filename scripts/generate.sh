@@ -53,7 +53,7 @@ topics=$(blood guide list --json | jq -er '
     then [.id, .title] | @tsv
     else error("Invalid topic ID: \(.id)") end')
 topic_ids=$(cut -f1 <<< "$topics" | paste -sd '|')
-printf '# Summary\n\n' > "$stage/SUMMARY.md"
+printf '# Summary\n\n# Language Guide\n\n' > "$stage/SUMMARY.md"
 while IFS=$'\t' read -r id title; do
     body=$(blood guide "$id" --json | jq -er '.text | strings | select(length > 0)')
     if [[ $body == '# '* ]]; then
@@ -67,11 +67,19 @@ while IFS=$'\t' read -r id title; do
     printf -- '- [%s](%s.md)\n' "$title" "$id" >> "$stage/SUMMARY.md"
 done <<< "$topics"
 
+bun scripts/render.ts "$stage" "$version"
+# Use the same theme variables as the installed mdBook, including in preview.
+mdbook init --theme --force --title Blood "$stage/mdbook" >/dev/null
+cp "$stage/mdbook/theme/css/variables.css" "$stage/api/"
+cp theme/shared/navigation.{css,js} "$stage/api/"
+
 # Keep the upstream notice in the web and print editions without numbering it.
 cp THIRD-PARTY-NOTICES.md "$stage/THIRD-PARTY-NOTICES.md"
 printf '\n[Third-party notices](THIRD-PARTY-NOTICES.md)\n' >> "$stage/SUMMARY.md"
 
 # Publish only after every topic was extracted successfully.
+rm -rf -- generated/api
+mv "$stage/api" generated/api
 rm -f -- generated/*.md
 mv "$stage"/*.md generated/
 printf '%s\n' "$version" > generated/.blood-version

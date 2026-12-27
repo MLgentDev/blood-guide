@@ -4,7 +4,7 @@ Blood Guide is an unofficial, community-maintained web edition of the guides
 built into the Blood CLI. You can read them in your browser without installing
 Blood, search across chapters, and share a link to a specific section.
 
-The site rebuilds daily. The book title shows which Blood version supplied
+The site rebuilds daily. The shared header shows which Blood version supplied
 the documentation so you can compare it with the version you're using.
 
 ## Documentation credits
@@ -27,7 +27,7 @@ mise install --minimum-release-age 0
 
 Run `just blood-guide` and open <http://localhost:3000>. Press Ctrl+C to stop.
 
-Run `just` to list recipes. Use `just generate` to extract Markdown,
+Run `just` to list recipes. Use `just generate` to generate the guide and API pages,
 `just build` to build the static site in `book/`, and `just clean` to
 remove both output directories.
 
@@ -47,6 +47,25 @@ The generator reads topic titles and order from `blood guide list --json`.
 It extracts each chapter from `blood guide <topic> --json` and formats the
 plain-text overview and standard library reference for mdBook.
 
+Open [Standard Library](http://localhost:3000/api/index.html) in the preview
+to browse `std.Vec`, `std.Map` and `std.text`. The reference has its own sidebar
+and symbol search. Try `std.Vec.push` or `split`. The Guide link returns to
+mdBook, where search and the print view cover the guide chapters.
+
+Both sections remember the selected theme. Use the sun for Light, the monitor
+for Auto (follow your system), or the moon for Dark. Both dark modes use
+mdBook’s Coal palette. The build copies the installed mdBook
+palettes into the reference with `mdbook init --theme`.
+
+The generator creates a temporary Blood package, discovers
+public symbols with `blood map --sig`, then retrieves signatures and comments
+with `blood show --sig --docs`. Both commands use the installed compiler.
+Each entry links to its source file in the corresponding Blood release.
+When upstream provides no comment, the entry shows just the signature and link.
+Bun renders the reference as static HTML in `generated/api/`. mdBook copies it
+to `book/api/` alongside the guide. Run `just generate` after editing the
+reference renderer or its CSS and JavaScript.
+
 Both `generated/` and `book/` are ignored by Git. Local edits there will be
 overwritten. The preview and static build include the installed Blood version
 in the book title. After upgrading Blood, restart `just blood-guide` to refresh
@@ -55,7 +74,7 @@ both the title and the chapters.
 ## Syntax highlighting
 
 `just build` and `just blood-guide` install the dependencies pinned in
-`bun.lock`. An mdBook preprocessor uses Shiki to highlight Blood examples
+`bun.lock`. The mdBook preprocessor and API renderer share Shiki to highlight Blood code
 at build time. Readers need no external scripts or downloads for highlighting.
 
 The first build for each Blood version downloads the

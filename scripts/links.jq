@@ -10,7 +10,9 @@ if $topic == "overview" then
     "",
     ([$ids | split("|")[] | select(. == "language" or . == "ownership" or . == "effects") |
         "[\(.[0:1] | ascii_upcase)\(.[1:])](\(.).md)"] +
-        ["[Blood on GitHub](https://github.com/anomalyco/blood)"] | join(" · "))
+        ["[Standard Library](api/index.html)", "[Blood on GitHub](https://github.com/anomalyco/blood)"] | join(" · "))
+elif $topic == "std" then
+    input, "", "[Standard Library Reference](api/index.html)"
 else empty end,
 
 # Link standalone inline commands for known topics. Leave fenced examples alone.
