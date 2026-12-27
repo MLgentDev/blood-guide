@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { bloodHighlighter } from "./shiki";
-import { builtinTypes, crosslinks, usedBy } from "./crosslinks";
+import { builtinTypes, crosslinks, traitImplementations, usedBy } from "./crosslinks";
 import { sourceIndex } from "./source";
 import { chromium } from "playwright";
 import { extract, category, typedMembers } from "./reference";
@@ -11,7 +11,7 @@ const tag = "v" + (await Bun.file("generated/.blood-version").text()).trim();
 const { topics } = await Bun.$`blood guide list --json`.json();
 const chapters: string[] = topics.map((topic: { id: string }) => topic.id);
 assert(chapters.length > 0, "Blood returned no topics");
-const { entries, sections, callers } = await extract();
+const { entries, sections, callers, impls } = await extract();
 const members = entries.flatMap(e => e.members);
 const memberNames = new Set(members.map(m => m.name));
 const fieldProbe = { name: "Example", member_docs: [{ name: "default", ty: "bool", doc: "" }] };
@@ -52,6 +52,11 @@ assert.equal(rendered.match(/class="language-blood"/g)?.length, 3);
 assert(!rendered.includes("<a "), "Unexpected link in API example");
 const probe = (name: string, sig: string) => resolver.signature({ name, sig }).map(link => link.title);
 assert.deepEqual(probe("std.rt.atomic_load_at", "Ordering"), ["std.sync.Ordering"]);
+const implementations = traitImplementations(entries, impls, resolver);
+const vecImpls = implementations.get("std.Vec")!.map(entry => entry.name);
+assert(vecImpls.includes("std.Eq_for_Vec"));
+assert(vecImpls.includes("std.crypto.Wipe_for_Vec_u8"));
+assert(!vecImpls.includes("bind.Pack_for_Map"));
 const usages = usedBy(sections, callers, resolver);
 assert(usages.get("std.Result")?.returns.has("std.Option.ok_or"));
 assert(usages.get("std.Vec")?.parameters.has("std.arena.Arena.from_vec"));
@@ -160,6 +165,10 @@ try {
             const code = [...doc.querySelectorAll(":is(main, article) > .signature code.language-blood")];
             return {
                 title: doc.querySelector("main h1")?.textContent,
+                shortcuts: [...doc.querySelectorAll(".section-links a")].map(a => a.getAttribute("href")),
+                implCount: doc.querySelector("#trait-implementations small")?.textContent,
+                implLinks: [...doc.querySelectorAll(".trait-implementations a")].map(a =>
+                    [a.textContent, a.getAttribute("href")]),
                 usageCount: doc.querySelector("#used-by small")?.textContent,
                 usages: [...doc.querySelectorAll(".used-by section")].map(group => ({
                     heading: group.querySelector("h3")?.textContent,
@@ -195,7 +204,12 @@ try {
             assert(data.links.includes("../../language.html#types--ownership"));
             assert(data.anchors.includes("std" + scalar));
         } else assert(data.title?.includes(section.name), `Unexpected reference page: ${id}`);
+        const traits = implementations.get(section.name) ?? [];
+        assert.equal(data.implCount, traits.length ? `(${traits.length})` : undefined, id);
+        assert.deepEqual(data.implLinks, traits.map(e => [e.sig, "../" + resolver.paths.get(e.name)]), id);
         const usage = usages.get(section.name);
+        assert.equal(data.shortcuts.includes("#trait-implementations"), traits.length > 0, id);
+        assert.equal(data.shortcuts.includes("#used-by"), !!usage, id);
         const count = usage && new Set([...usage.parameters, ...usage.returns]).size;
         assert.equal(data.usageCount, count ? `(${count})` : undefined, id);
         const group = (label: string, names: Set<string>) => ({
@@ -498,6 +512,28 @@ try {
     await page.waitForURL(base + "api/std/index.html#Eq");
     await page.goto(base + "api/std/vec.html#push");
     await checkHeaderSearch();
+    for (const id of ["trait-implementations", "used-by"]) {
+        const shortcut = page.locator(`.section-links a[href="#${id}"]`);
+        await shortcut.click();
+        await page.waitForURL(base + "api/std/vec.html#" + id);
+        assert(await page.locator(`details[open] > #${id}`).isVisible());
+        await page.locator("#" + id).click();
+        await shortcut.click();
+        assert(await page.locator(`details[open] > #${id}`).isVisible());
+        await page.locator("#" + id).click();
+    }
+    const traits = page.locator(".trait-implementations");
+    assert.equal(await traits.getAttribute("open"), null);
+    await page.getByRole("button", { name: "Toggle navigation" }).click();
+    await page.locator('aside a[href="#trait-implementations"]').click();
+    await page.waitForURL(base + "api/std/vec.html#trait-implementations");
+    assert.equal(await traits.locator("a:visible").count(), vecImpls.length);
+    assert(await traits.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    await traits.locator('a[href="../std/index.html#Eq_for_Vec"]').click();
+    await page.waitForURL(base + "api/std/index.html#Eq_for_Vec");
+    await page.goto(base + "api/std/vec.html#trait-implementations");
+    assert(await traits.locator("a").first().isVisible());
+    await page.goto(base + "api/std/vec.html#push");
     const panel = page.locator(".used-by");
     assert.equal(await panel.getAttribute("open"), null);
     await page.getByRole("button", { name: "Toggle navigation" }).click();

@@ -59,6 +59,12 @@ against parameter and return types in the signatures. A function can appear
 in both groups but counts once in the total. References inside generic types
 count. Uses confined to function bodies, constraints or effects are excluded.
 
+**Trait Implementations** on those pages lists explicit public implementations.
+The generator checks `blood show --json --callers --kind impls` against the
+type immediately after `for` in each signature. For example, `Vec<u8>` appears
+on the `Vec` page with its specialization intact. Each signature links to the
+original declaration.
+
 Type references in signatures and symbol references in comments link to the
 generated API pages. Built-in types link to their standard library modules.
 For example, `str` links to `std.text` and `[T]` links to `std.slice`.

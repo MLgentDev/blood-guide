@@ -149,14 +149,18 @@ for (const group of menu.querySelectorAll("details[data-group]")) {
     for (const link of group.querySelectorAll('a[href^="#"]')) targets.set(link.hash.slice(1), link);
 }
 
-const usagePanel = document.querySelector(".used-by");
-if (usagePanel) {
-    const link = menu.querySelector('a[href="#used-by"]');
-    targets.set("used-by", link);
-    link.addEventListener("click", () => { usagePanel.open = true; });
+const panels = new Map();
+for (const summary of document.querySelectorAll("main .related > summary")) {
+    const panel = summary.parentElement;
+    const link = menu.querySelector(`a[href="#${summary.id}"]`);
+    panels.set(summary.id, panel);
+    targets.set(summary.id, link);
+    for (const shortcut of [link, document.querySelector(`.section-links a[href="#${summary.id}"]`)]) {
+        shortcut.addEventListener("click", () => { panel.open = true; });
+    }
 }
 const sidebar = menu.parentElement;
-const headings = [...document.querySelectorAll("main h2[id], main article[id], main > .api-member[id], #used-by")];
+const headings = [...document.querySelectorAll("main h2[id], main article[id], main > .api-member[id], main .related > summary")];
 let current;
 function revealCurrent() {
     if (!current || !menu.open) return;
@@ -192,7 +196,8 @@ function trackScroll() {
     markLocation(headings[low - 1]?.id);
 }
 function followFragment() {
-    if (usagePanel && location.hash === "#used-by") usagePanel.open = true;
+    const panel = panels.get(location.hash.slice(1));
+    if (panel) panel.open = true;
     markLocation(location.hash.slice(1), true);
     const heading = document.querySelector(":is(article, .api-member):target > .symbol-heading");
     if (!heading || matchMedia("(prefers-reduced-motion: reduce)").matches) return;

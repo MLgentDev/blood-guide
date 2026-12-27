@@ -129,6 +129,24 @@ export function crosslinks(sections: Map<string, Section>, source: Awaited<Retur
     return { paths, fieldPaths, signature, documentation };
 }
 
+// Blood also reports impls that mention the type in bounds or method bodies.
+// Only the outer type immediately following "for" receives the implementation.
+export function traitImplementations(entries: Entry[], impls: Map<string, Set<string>>,
+    links: ReturnType<typeof crosslinks>) {
+    const index = new Map<string, Entry[]>();
+    for (const entry of entries) {
+        if (entry.kind !== "impl") continue;
+        const target = /\bfor\s+/.exec(entry.sig);
+        if (!target) continue;
+        const type = links.signature(entry).find(link => link.start === target.index + target[0].length);
+        if (!type || !impls.get(type.title)?.has(entry.name)) continue;
+        const list = index.get(type.title) ?? [];
+        list.push(entry);
+        index.set(type.title, list);
+    }
+    return index;
+}
+
 export type Usage = { parameters: Set<string>; returns: Set<string> };
 
 // Blood's type edges also cover function bodies. Keep only references linked

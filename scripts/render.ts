@@ -1,5 +1,5 @@
 import { apiMetadata, writeMetadata } from "./metadata";
-import { builtinTypes, crosslinks, usedBy, type Usage } from "./crosslinks";
+import { builtinTypes, crosslinks, traitImplementations, usedBy, type Usage } from "./crosslinks";
 import { sourceIndex } from "./source";
 import { join } from "node:path";
 import { extract, category, memberAnchor, shortName, type Entry, type Member, type Section } from "./reference";
@@ -8,12 +8,13 @@ import { bloodHighlighter } from "./shiki";
 const [, , stage, version] = Bun.argv;
 const out = join(stage, "api");
 const escape = Bun.escapeHTML;
-const { entries, sections, callers } = await extract();
+const { entries, sections, callers, impls } = await extract();
 const highlighter = await bloodHighlighter(version);
 
 const source = await sourceIndex(entries, version);
 const { builtins, scalars } = builtinTypes(sections, highlighter.isBuiltin);
 const links = crosslinks(sections, source, builtins, highlighter.render);
+const implementations = traitImplementations(entries, impls, links);
 const usages = usedBy(sections, callers, links);
 const { lines } = source;
 const kinds = new Map([
@@ -118,7 +119,7 @@ function usageGroup(label: string, names: Set<string>) {
 
 function usagePanel(usage: Usage) {
     const count = new Set([...usage.parameters, ...usage.returns]).size;
-    return `<details class="used-by"><summary id="used-by">Used by <small>(${count})</small></summary>
+    return `<details class="related used-by"><summary id="used-by">Used by <small>(${count})</small></summary>
         ${usageGroup("Parameters", usage.parameters)}
         ${usageGroup("Return types", usage.returns)}
     </details>`;
@@ -137,10 +138,15 @@ function sectionPage(section: Section) {
     }
     if (section.declaration) body += declaration(section.declaration);
     const groups = groupEntries(section);
-    if (groups.length > 1) {
-        const links = groups.map(([key]) =>
+    const traits = implementations.get(section.name);
+    const usage = usages.get(section.name);
+    const related: string[] = [];
+    if (traits) related.push('<a href="#trait-implementations">Trait Implementations</a>');
+    if (usage) related.push('<a href="#used-by">Used by</a>');
+    if (groups.length > 1 || related.length) {
+        const shortcuts = groups.map(([key]) =>
             `<a href="#group-${escape(key)}">${escape(kinds.get(key)?.[1] ?? key)}</a>`);
-        body += `<p>${links.join(" · ")}</p>`;
+        body += `<p class="section-links">${[...shortcuts, ...related].join(" · ")}</p>`;
     }
     for (const [key, items] of groups) {
         const label = escape(kinds.get(key)?.[1] ?? key);
@@ -162,11 +168,15 @@ function sectionPage(section: Section) {
         }
         nav += sidebarGroup(key, label, items.length, itemsNav);
     }
-    const usage = usages.get(section.name);
-    if (usage) {
-        nav += '<li class="chapter-item"><a href="#used-by">Used by</a></li>';
-        body += usagePanel(usage);
+    for (const link of related) nav += `<li class="chapter-item">${link}</li>`;
+    if (traits) {
+        const items = traits.map(entry => `<li><a href="../${links.paths.get(entry.name)}"><code class="language-blood">${highlighter.render(entry.sig)}</code></a></li>`);
+        body += `<details class="related trait-implementations">
+            <summary id="trait-implementations">Trait Implementations <small>(${traits.length})</small></summary>
+            <ul>${items.join("")}</ul>
+        </details>`;
     }
+    if (usage) body += usagePanel(usage);
     return { nav, body };
 }
 

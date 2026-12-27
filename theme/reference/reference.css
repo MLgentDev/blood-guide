@@ -147,11 +147,12 @@ article .symbol-heading { margin: 0 0 .6em; }
 .member-list h4 { margin: 1.5em 0 0; }
 .member-list .api-member:last-child { border-bottom: 0; padding-bottom: 0; }
 
-.used-by { margin-top: 2em; }
-.used-by > summary { font-size: 1.25em; font-weight: 600; }
-.used-by h3 { font-size: 1em; margin: 1.4em 0 .4em; }
-.used-by ul { padding: 0; margin: 0; list-style: none; }
-.used-by li { padding-block: .3em; font: var(--code-font-size) var(--mono-font); overflow-wrap: anywhere; }
+.related { margin-top: 2em; }
+.related > summary { font-size: 1.25em; font-weight: 600; }
+.trait-implementations code { white-space: pre-wrap; }
+.related h3 { font-size: 1em; margin: 1.4em 0 .4em; }
+.related ul { padding: 0; margin: 0; list-style: none; }
+.related li { padding-block: .3em; font: var(--code-font-size) var(--mono-font); overflow-wrap: anywhere; }
 .more-uses summary { color: var(--links); padding-block: .5em; }
 .more-uses[open] summary span:first-child,
 .more-uses:not([open]) summary span:last-child { display: none; }
