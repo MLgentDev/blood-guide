@@ -17,6 +17,7 @@ const usages = usedBy(sections, callers, links);
 const { lines } = source;
 const kinds = new Map([
     ["variant", ["Variant", "Variants"]], ["operation", ["Operation", "Operations"]],
+    ["trait-method", ["Trait method", "Trait methods"]],
     ["module", ["Module", "Modules"]], ["struct", ["Struct", "Structs"]],
     ["enum", ["Enum", "Enums"]], ["refined", ["Refined type", "Refined types"]],
     ["trait", ["Trait", "Traits"]], ["service", ["Service", "Services"]],
@@ -38,10 +39,11 @@ function groupEntries(section: Section) {
 
 function memberDetails(member: Member, id: string, nested: boolean) {
     const tag = nested ? "h5" : "h3";
-    const payload = member.ty ? highlighter.render(member.ty, links.signature({ name: member.name, sig: member.ty })) : "";
+    const sig = member.sig ?? member.ty;
+    const code = sig ? `<pre><code class="language-blood">${highlighter.render(sig, links.signature({ name: member.name, sig }))}</code></pre>` : "";
     return `<section class="api-member" id="${escape(id)}">
         <div class="symbol-heading"><${tag}><a href="#${escape(id)}">${escape(shortName(member.name))}</a></${tag}></div>
-        ${payload ? `<pre><code class="language-blood">${payload}</code></pre>` : ""}
+        ${member.sig ? `<div class="signature">${code}</div>` : code}
         ${links.documentation(member)}
     </section>`;
 }
@@ -131,7 +133,7 @@ function sectionPage(section: Section) {
             itemsNav += `<li class="chapter-item">${link}</li>`;
             if ("path" in entry) {
                 body += row(entry, link);
-            } else if (!("sig" in entry)) {
+            } else if (!("members" in entry)) {
                 body += memberDetails(entry, name, false);
             } else {
                 body += `<article id="${name}"><div class="symbol-heading"><h3>${link}</h3></div>${declaration(entry)}${nestedMembers(entry)}</article>`;

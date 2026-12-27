@@ -4,22 +4,48 @@ import { join } from "node:path";
 
 type SymbolInfo = { name: string; visibility: string; file: string; kind: string };
 type MemberDoc = { name: string; doc: string; ty?: string };
-export type Member = MemberDoc & { kind: "variant" | "operation" };
+export type Member = MemberDoc & { kind: "variant" | "operation" | "trait-method"; sig?: string };
 export type Entry = { name: string; kind: string; sig: string; file: string; doc: string; members: Member[] };
 type Shown = Omit<Entry, "kind" | "members"> & { member_docs: MemberDoc[] };
 
-// Struct member_docs can include private fields. Only expose the two kinds
-// whose members we can present directly from the compiler's public API.
-function publicMembers(entry: Shown, kind: string): Member[] {
-    if (kind !== "enum" && kind !== "service") return [];
-    return entry.member_docs.map(member => {
-        if (!/^\w+$/.test(member.name)) throw new Error(`Invalid member of ${entry.name}: ${member.name}`);
-        return {
-            ...member,
-            name: entry.name + "." + member.name,
-            kind: kind === "enum" ? "variant" : "operation",
-        };
-    });
+async function signatures(dir: string, names: string[]) {
+    const entries: Shown[] = [];
+    for (let i = 0; i < names.length; i += 500) {
+        const batch = names.slice(i, i + 500);
+        const result = await Bun.$`blood show --json --sig --docs ${batch}`.cwd(dir).json();
+        const items: Shown[] = result.items ?? [result];
+        const byName = new Map(items.map(item => [item.name, item]));
+        for (const name of batch) {
+            const entry = byName.get(name);
+            if (!entry?.sig || !entry.file?.startsWith("std/")) throw new Error(`Incomplete Blood entry: ${name}`);
+            entries.push(entry);
+        }
+    }
+    return entries;
+}
+
+// member_docs omits undocumented functions and includes private ones. Discover
+// names in the owner's declaration, then ask Blood for each actual signature.
+async function addFunctions(dir: string, entries: Entry[]) {
+    const owners = new Map(entries.filter(e => e.kind === "service" || e.kind === "trait").map(e => [e.name, e]));
+    if (!owners.size) return;
+    const result = await Bun.$`blood show --json ${[...owners.keys()]}`.cwd(dir).json();
+    const items: { name: string; text: string }[] = result.items ?? [result];
+    const declarations = new Map(items.map(item => [item.name, item.text]));
+    const functions = new Map<string, Entry>();
+    for (const owner of owners.values()) {
+        const text = declarations.get(owner.name);
+        if (!text) throw new Error(`Missing declaration: ${owner.name}`);
+        // Match direct members, including target attributes and escaped names.
+        const fn = /^    (?:@\w+(?:\([^\n)]*\))?[ \t]+)*(?:(?:pub|priv)[ \t]+)?fn[ \t]+(?:r#)?(\w+)/gm;
+        for (const [, name] of text.matchAll(fn)) functions.set(owner.name + "." + name, owner);
+    }
+    for (const { name, sig, doc } of await signatures(dir, [...functions.keys()])) {
+        if (/^priv\b/.test(sig)) continue;
+        if (!/^(?:pub )?fn /.test(sig)) throw new Error(`Unexpected member signature: ${name}`);
+        const owner = functions.get(name)!;
+        owner.members.push({ name, sig, doc, kind: owner.kind === "service" ? "operation" : "trait-method" });
+    }
 }
 
 // 'show' needs a package with a source file even for standard library symbols.
@@ -37,18 +63,18 @@ export async function extract() {
         const names = [...kinds.keys()].sort();
 
         const entries: Entry[] = [];
-        for (let i = 0; i < names.length; i += 500) {
-            const batch = names.slice(i, i + 500);
-            const result = await Bun.$`blood show --json --sig --docs ${batch}`.cwd(dir).json();
-            const items: Shown[] = result.items ?? [result];
-            const byName = new Map(items.map(item => [item.name, item]));
-            for (const name of batch) {
-                const entry = byName.get(name);
-                if (!entry?.sig || !entry.file?.startsWith("std/")) throw new Error(`Incomplete Blood entry: ${name}`);
-                const kind = kinds.get(name)!;
-                entries.push({ ...entry, kind, members: publicMembers(entry, kind) });
+        for (const entry of await signatures(dir, names)) {
+            const kind = kinds.get(entry.name)!;
+            const members: Member[] = [];
+            if (kind === "enum") {
+                for (const m of entry.member_docs) {
+                    if (!/^\w+$/.test(m.name)) throw new Error(`Invalid variant of ${entry.name}: ${m.name}`);
+                    members.push({ ...m, name: entry.name + "." + m.name, kind: "variant" });
+                }
             }
+            entries.push({ ...entry, kind, members });
         }
+        await addFunctions(dir, entries);
         const sections = catalog(entries);
         const types = [...sections.values()].filter(s =>
             s.declaration && ["struct", "enum", "refined"].includes(s.declaration.kind)).map(s => s.name);

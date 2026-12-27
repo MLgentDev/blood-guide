@@ -12,6 +12,13 @@ const chapters: string[] = topics.map((topic: { id: string }) => topic.id);
 assert(chapters.length > 0, "Blood returned no topics");
 const { entries, sections, callers } = await extract();
 const members = entries.flatMap(e => e.members);
+const memberNames = new Set(members.map(m => m.name));
+for (const name of ["std.sys.Fs.read", "std.sys.Fs.close", "std.Eq.eq", "std.crypto.Wipe.wipe_in_place"]) {
+    assert(memberNames.has(name), `Missing public member: ${name}`);
+}
+for (const name of ["std.sys.Fs.native_watch_token", "std.rt.RtSys.realloc", "std.mem.Zeroable.zero_bits"]) {
+    assert(!memberNames.has(name), `Private member exposed: ${name}`);
+}
 const source = await sourceIndex(entries, tag.slice(1));
 const { lines } = source;
 const snippets: string[] = [];
@@ -131,7 +138,7 @@ try {
         const html = await Bun.file("book/" + id + ".html").text();
         const data = await page.evaluate(source => {
             const doc = new DOMParser().parseFromString(source, "text/html");
-            const code = [...doc.querySelectorAll(".signature code.language-blood")];
+            const code = [...doc.querySelectorAll(":is(main, article) > .signature code.language-blood")];
             return {
                 title: doc.querySelector("main h1")?.textContent,
                 usageCount: doc.querySelector("#used-by small")?.textContent,
@@ -149,7 +156,8 @@ try {
                 links: [...doc.querySelectorAll("a[href]")].map(a => a.getAttribute("href")!),
                 members: [...doc.querySelectorAll(".api-member")].map(el => ({
                     name: doc.body.dataset.section + "." + el.id,
-                    payload: el.querySelector("pre code.language-blood")?.textContent ?? "",
+                    payload: el.querySelector(":scope > pre code.language-blood")?.textContent ?? "",
+                    signature: el.querySelector(".signature code.language-blood")?.textContent ?? "",
                     documented: !!el.querySelector("p, ul, ol, blockquote"),
                 })),
                 signatures: code.map(e => e.textContent),
@@ -187,7 +195,7 @@ try {
         assert(data.highlighted, `Missing highlighting in ${id}`);
         const expected = section.declaration ? [section.declaration, ...section.members] : section.members;
         const expectedMembers = expected.flatMap(entry => entry.members.map(m => ({
-            name: m.name, payload: m.ty ?? "", documented: !!m.doc.trim(),
+            name: m.name, payload: m.ty ?? "", signature: m.sig ?? "", documented: !!m.doc.trim(),
         })));
         assert.deepEqual(new Set(data.members), new Set(expectedMembers), `Member data changed in ${id}`);
         assert.equal(data.anchors.length, anchors.get(url)!.size, `Duplicate IDs in ${id}`);
@@ -242,7 +250,7 @@ try {
             const index: string[][] = await page.evaluate("symbols");
             const names = new Set(index.map(([name]) => name));
             assert(members.every(m => names.has(m.name)), "Missing member search entries");
-            assert(entries.every(e => !e.members.length || e.kind === "enum" || e.kind === "service"), "Unexpected member owner");
+            assert(entries.every(e => !e.members.length || ["enum", "service", "trait"].includes(e.kind)), "Unexpected member owner");
             assert(entries.every(entry => names.has(entry.name)), "Missing API search entries");
             for (const [name, path] of index) links.set(base + "api/" + path, name);
         }
@@ -401,6 +409,12 @@ try {
     await apiSearch.press("Enter");
     await page.waitForURL(base + "api/std/sys.fs.html#native_fd");
     await checkCopy("#native_fd", "link", base + "api/std/sys.fs.html#native_fd");
+    await checkCopy("#read", "signature", members.find(m => m.name === "std.sys.Fs.read")!.sig!);
+    await apiSearch.fill("std.Eq.eq");
+    assert.equal(await options.first().locator("small").textContent(), "Trait method");
+    await apiSearch.press("Enter");
+    await page.waitForURL(base + "api/std/index.html#Eq.eq");
+    await checkCopy('[id="Eq.eq"]', "signature", members.find(m => m.name === "std.Eq.eq")!.sig!);
     for (const [module, id] of [["index", "Json"], ["text", "next_field"], ["sys.thread", "spawn"]]) {
         await page.goto(base + `api/std/${module}.html#${id}`);
         assert(await targetHeading.evaluate(el => el.getAnimations().length > 0), "Direct link was not highlighted");
