@@ -65,6 +65,12 @@ For example, `str` links to `std.text` and `[T]` links to `std.slice`.
 In a concrete slice such as `[u8]`, the element links to `std.u8`. Search
 prioritizes the corresponding module for an exact built-in type query.
 
+The **Built-in Types** group uses Blood’s TextMate grammar to identify scalar
+names among the standard library modules. The generator adds shortcuts for
+`str`, `buf`, `simd` and `[T]` to the corresponding modules. The **Prelude**
+group lists short names exported with `@prelude` in the matching Blood release.
+If the source archive is unavailable, the preview omits this group.
+
 The first build downloads the matching GitHub release
 source archive and caches the standard library in `.cache/blood/<version>/std.json`.
 Source links jump to the declaration when it can be located unambiguously.

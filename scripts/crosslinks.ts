@@ -1,4 +1,4 @@
-import { memberAnchor, primitives as scalarTypes, shortName, type Entry, type Section } from "./reference";
+import { memberAnchor, shortName, type Entry, type Section } from "./reference";
 import type { sourceIndex } from "./source";
 import type { CodeLink } from "./shiki";
 
@@ -6,11 +6,21 @@ const signatureKinds = new Set(["const", "struct", "enum", "refined", "trait", "
 // Generic slices have no concrete element to link. In [u8] link u8 itself.
 const identifier = /\[[A-Z]\]|\b[A-Za-z_]\w*(?:\.\w+)*/g;
 const inlineIdentifier = new RegExp(/\[\[([\w.]+)\]\]/.source + "|" + identifier.source, "g");
-const modules = new Map<string, string>([
-    ...scalarTypes.map(name => [name, "std." + name] as const),
-    ["buf", "std.buf"], ["simd", "std.simd"],
-    ["str", "std.text"], ["[T]", "std.slice"],
-]);
+// Scalar names come from the upstream grammar. These four shortcuts lead
+// to broader library modules, which retain their module headings.
+export function builtinTypes(sections: Map<string, Section>, isBuiltin: (name: string) => boolean) {
+    const scalars = new Set([...sections.values()].filter(s =>
+        !s.declaration && /^std\.\w+$/.test(s.name) && isBuiltin(shortName(s.name))).map(s => shortName(s.name)));
+    const names = [...scalars].sort((a, b) => b[0].localeCompare(a[0]) ||
+        a.localeCompare(b, "en", { numeric: true }));
+    const modules = new Map<string, string>([
+        ["bool", "std.bool"], ["str", "std.text"], ["buf", "std.buf"], ["simd", "std.simd"],
+        ...names.map(name => [name, "std." + name] as const), ["[T]", "std.slice"],
+    ]);
+    if (!scalars.has("bool")) modules.delete("bool");
+    const builtins = new Map([...modules].filter(([, name]) => sections.has(name)));
+    return { builtins, scalars };
+}
 
 function example(block: string, highlight: (code: string) => string) {
     const match = /^<pre><code( class="language-blood")?>(.+)<\/code><\/pre>$/s.exec(block);
@@ -24,7 +34,7 @@ function example(block: string, highlight: (code: string) => string) {
 }
 
 export function crosslinks(sections: Map<string, Section>, source: Awaited<ReturnType<typeof sourceIndex>>,
-    highlight: (code: string) => string = Bun.escapeHTML) {
+    builtins: Map<string, string>, highlight: (code: string) => string = Bun.escapeHTML) {
     const paths = new Map<string, string>();
     const fieldPaths = new Map<string, string>();
     const signatureNames = new Set<string>();
@@ -51,9 +61,8 @@ export function crosslinks(sections: Map<string, Section>, source: Awaited<Retur
     // Fields can share a qualified name with a method. Keep existing method links.
     for (const [name, path] of fieldPaths) if (!paths.has(name)) register(name, path);
 
-    const primitives = new Map([...modules].filter(([, name]) => sections.has(name)));
     function primitive(word: string, text: string, offset: number) {
-        const title = primitives.get(word.startsWith("[") ? "[T]" : word);
+        const title = builtins.get(word.startsWith("[") ? "[T]" : word);
         if (!title || text[offset - 1] === "." || text[offset - 1] === "#") return;
         const after = text.slice(offset + word.length);
         if (/^\s*[:(]/.test(after)) return;
@@ -117,7 +126,7 @@ export function crosslinks(sections: Map<string, Section>, source: Awaited<Retur
                 return `<code>${text}</code>`;
             });
     }
-    return { paths, fieldPaths, primitives, signature, documentation };
+    return { paths, fieldPaths, signature, documentation };
 }
 
 export type Usage = { parameters: Set<string>; returns: Set<string> };

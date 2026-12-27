@@ -160,11 +160,24 @@ article .symbol-heading { margin: 0 0 .6em; }
 .field .symbol-heading code { font-weight: 400; white-space: normal; }
 .field > p { margin-block: .4em; }
 
-.primitive-types {
+.builtin-types {
     display: grid;
-    grid-template-columns: repeat(6, 1fr);
+    grid-template-columns: repeat(4, 1fr);
     font-family: var(--mono-font);
 }
-.primitive-types a { padding-block: .75em; }
+.builtin-types a { padding-block: .75em; }
 .type-guide { font-size: 1.4rem; color: var(--sidebar-fg); }
-@media (max-width: 550px) { .primitive-types { grid-template-columns: repeat(4, 1fr); } }
+
+.prelude {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: baseline;
+    gap: 1em 2em;
+}
+.prelude dt { margin: 0; color: var(--sidebar-fg); font-weight: 600; }
+.prelude dd { display: flex; flex-wrap: wrap; gap: .6em 1.2em; margin: 0; }
+.prelude a { font-family: var(--mono-font); }
+@media (max-width: 550px) {
+    .prelude { grid-template-columns: 1fr; gap: .6em; }
+    .prelude dd { margin-bottom: .6em; }
+}

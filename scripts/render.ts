@@ -1,8 +1,8 @@
 import { apiMetadata, writeMetadata } from "./metadata";
-import { crosslinks, usedBy, type Usage } from "./crosslinks";
+import { builtinTypes, crosslinks, usedBy, type Usage } from "./crosslinks";
 import { sourceIndex } from "./source";
 import { join } from "node:path";
-import { extract, category, memberAnchor, primitives, sectionKind, shortName, type Entry, type Member, type Section } from "./reference";
+import { extract, category, memberAnchor, shortName, type Entry, type Member, type Section } from "./reference";
 import { bloodHighlighter } from "./shiki";
 
 const [, , stage, version] = Bun.argv;
@@ -12,14 +12,15 @@ const { entries, sections, callers } = await extract();
 const highlighter = await bloodHighlighter(version);
 
 const source = await sourceIndex(entries, version);
-const links = crosslinks(sections, source, highlighter.render);
+const { builtins, scalars } = builtinTypes(sections, highlighter.isBuiltin);
+const links = crosslinks(sections, source, builtins, highlighter.render);
 const usages = usedBy(sections, callers, links);
 const { lines } = source;
 const kinds = new Map([
     ["field", ["Field", "Fields"]],
     ["variant", ["Variant", "Variants"]], ["operation", ["Operation", "Operations"]],
     ["trait-method", ["Trait method", "Trait methods"]],
-    ["primitive", ["Primitive", "Primitive Types"]],
+    ["builtin", ["Built-in type", "Built-in Types"]],
     ["module", ["Module", "Modules"]], ["struct", ["Struct", "Structs"]],
     ["enum", ["Enum", "Enums"]], ["refined", ["Refined type", "Refined types"]],
     ["trait", ["Trait", "Traits"]], ["service", ["Service", "Services"]],
@@ -27,6 +28,12 @@ const kinds = new Map([
     ["const", ["Constant", "Constants"]], ["fn", ["Function", "Functions"]],
     ["method", ["Method", "Methods"]], ["impl", ["Implementation", "Implementations"]],
 ]);
+
+function sectionKind(section: Section) {
+    if (section.declaration) return section.declaration.kind;
+    const name = shortName(section.name);
+    return scalars.has(name) && builtins.get(name) === section.name ? "builtin" : "module";
+}
 
 function groupEntries(section: Section) {
     const groups = new Map<string, (Entry | Section | Member)[]>([...kinds.keys()].map(kind => [kind, []]));
@@ -119,13 +126,13 @@ function usagePanel(usage: Usage) {
 
 function sectionPage(section: Section) {
     const kind = sectionKind(section);
-    const title = escape(kind === "primitive" ? shortName(section.name) : section.name);
+    const title = escape(kind === "builtin" ? shortName(section.name) : section.name);
     const parent = sections.get(section.name.split(".").slice(0, -1).join("."));
     let nav = '<li class="part-title"><a href="../index.html">← Standard Library</a></li>';
     if (parent) nav += `<li class="chapter-item"><a href="../${parent.path}">← ${escape(parent.name)}</a></li>`;
     nav += `<li class="chapter-item"><a class="active" href="#top">${title}</a></li>`;
     let body = `<div class="symbol-heading"><h1 id="${escape(section.name).toLowerCase().replaceAll(".", "")}"><span>${escape(kinds.get(kind)?.[0] ?? kind)}</span> ${title}</h1></div>`;
-    if (kind === "primitive") {
+    if (kind === "builtin") {
         body += '<p class="type-guide"><a href="../../language.html#types--ownership">Types &amp; ownership</a> in the language guide</p>';
     }
     if (section.declaration) body += declaration(section.declaration);
@@ -167,13 +174,36 @@ function indexPage() {
     let nav = '<li class="part-title"><a href="#top">Standard Library</a></li>';
     let body = `<h1>Standard Library</h1>
         <p>${entries.length} public symbols from Blood ${escape(version)}. See the <a href="../std.html">Blood Std guide</a> for a quick reference.</p>`;
-    const types = primitives.map(type => sections.get("std." + type))
-        .filter((s): s is Section => !!s && sectionKind(s) === "primitive");
+    function shortcut(label: string, name: string) {
+        return `<a href="${links.paths.get(name)!}">${escape(label)}</a>`;
+    }
+    function sidebarItems(items: string[]) {
+        return items.map(link => `<li class="chapter-item">${link}</li>`).join("");
+    }
+    const types = [...builtins].map(([label, name]) => shortcut(label, name));
+    body += `<h2>Built-in Types</h2><div class="builtin-types">${types.join("")}</div>`;
+    nav += sidebarGroup("builtin", "Built-in Types", types.length, sidebarItems(types));
+
+    const prelude = entries.filter(e => source.prelude.get(shortName(e.name)) === e.name);
+    if (prelude.length) {
+        body += '<h2>Prelude</h2><dl class="prelude">';
+        const items: string[] = [];
+        for (const [kind, [, label]] of kinds) {
+            const group = prelude.filter(e => e.kind === kind)
+                .sort((a, b) => shortName(a.name).localeCompare(shortName(b.name), "en"))
+                .map(e => shortcut(shortName(e.name), e.name));
+            if (!group.length) continue;
+            items.push(...group);
+            body += `<dt>${label}</dt><dd>${group.join("")}</dd>`;
+        }
+        body += "</dl>";
+        nav += sidebarGroup("prelude", "Prelude", items.length, sidebarItems(items));
+    }
+
     const modules = [...sections.values()].filter(s => sectionKind(s) === "module");
     const roots = modules.filter(s => !s.name.includes("."));
     roots.sort((a, b) => Number(b.name === "std") - Number(a.name === "std"));
     const groups = [
-        ["primitive", "Primitive Types", types],
         ["roots", "Top-level modules", roots],
         ["submodules", "Submodules", modules.filter(s => s.name.includes("."))],
     ] as const;
@@ -181,14 +211,11 @@ function indexPage() {
         if (!group.length) continue;
         let itemsNav = "";
         body += `<h2>${label}</h2>`;
-        if (key === "primitive") body += '<div class="primitive-types">';
         for (const section of group) {
-            const name = key === "primitive" ? shortName(section.name) : section.name;
-            const link = `<a href="${section.path}">${escape(name)}</a>`;
+            const link = shortcut(section.name, section.name);
             itemsNav += `<li class="chapter-item">${link}</li>`;
-            body += key === "primitive" ? link : row(section, link);
+            body += row(section, link);
         }
-        if (key === "primitive") body += "</div>";
         nav += sidebarGroup(key, label, group.length, itemsNav);
     }
     return { nav, body };
@@ -197,7 +224,7 @@ function indexPage() {
 async function writePage(section?: Section) {
     const root = section ? "../" : "";
     const { nav, body } = section ? sectionPage(section) : indexPage();
-    const title = section && sectionKind(section) === "primitive" ? "Primitive " + shortName(section.name) : section?.name;
+    const title = section && sectionKind(section) === "builtin" ? "Built-in type " + shortName(section.name) : section?.name;
     await Bun.write(join(out, section?.path ?? "index.html"), `<!doctype html>
 <html lang="en" id="top">
 <head>
@@ -263,8 +290,8 @@ highlighter.dispose();
 await writeMetadata(stage);
 await Bun.write(join(out, "reference.css"), Bun.file("theme/reference/reference.css"));
 const script = await Bun.file("theme/reference/reference.js").text();
-const aliases = [...links.primitives].map(([word, name]) => [word.toLowerCase(), name]);
+const aliases = [...builtins].map(([word, name]) => [word.toLowerCase(), name]);
 await Bun.write(join(out, "reference.js"), `const symbols = ${JSON.stringify(search)};
-const primitiveModules = new Map(${JSON.stringify(aliases)});
+const builtinModules = new Map(${JSON.stringify(aliases)});
 ${script}`);
 console.log(`Rendered ${entries.length} standard library entries on ${sections.size} pages with ${lines.size} source lines.`);

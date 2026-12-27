@@ -27,6 +27,14 @@ export async function bloodHighlighter(version: string) {
         console.warn(`Blood ${version} highlighting unavailable (${error.message}). Using plain code.`);
     });
     return {
+        isBuiltin(name: string) {
+            if (!highlighter) return /^(?:bool|[ui](?:8|16|32|64)|f(?:16|32|64))$/.test(name);
+            const { tokens } = highlighter.codeToTokens(name, {
+                lang: "blood", theme: "github-light", includeExplanation: "scopeName",
+            });
+            return tokens[0][0]?.explanation?.some(part =>
+                part.scopes.some(scope => scope.scopeName === "support.type.primitive.blood")) ?? false;
+        },
         render(code: string, links: CodeLink[] = []) {
             if (!highlighter) return Bun.escapeHTML(code);
             const html = highlighter.codeToHtml(code, {

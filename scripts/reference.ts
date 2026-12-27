@@ -122,14 +122,6 @@ export type Section = {
     members: Entry[];
 };
 
-// Only these modules correspond directly to a scalar built-in type.
-export const primitives = ["bool", "u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64", "f16", "f32", "f64"];
-
-export function sectionKind(section: Section) {
-    if (section.declaration) return section.declaration.kind;
-    return primitives.some(type => section.name === "std." + type) ? "primitive" : "module";
-}
-
 export function shortName(name: string) {
     return name.slice(name.lastIndexOf(".") + 1);
 }

@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { crosslinks, usedBy } from "./crosslinks";
+import { bloodHighlighter } from "./shiki";
+import { builtinTypes, crosslinks, usedBy } from "./crosslinks";
 import { sourceIndex } from "./source";
 import { chromium } from "playwright";
-import { extract, category, primitives, typedMembers } from "./reference";
+import { extract, category, typedMembers } from "./reference";
 
 // Render the actual build under its Pages subpath, without a running preview.
 const base = "https://guide.test/blood-guide/";
@@ -28,7 +29,13 @@ for (const name of ["std.sys.Fs.native_watch_token", "std.rt.RtSys.realloc", "st
 const source = await sourceIndex(entries, tag.slice(1));
 const { lines } = source;
 const snippets: string[] = [];
-const resolver = crosslinks(sections, source, code => {
+const highlighter = await bloodHighlighter(tag.slice(1));
+const { builtins, scalars } = builtinTypes(sections, highlighter.isBuiltin);
+highlighter.dispose();
+assert(scalars.has("bool") && scalars.has("i32") && scalars.has("f16"));
+assert.equal(builtins.get("str"), "std.text");
+assert.equal(builtins.get("[T]"), "std.slice");
+const resolver = crosslinks(sections, source, builtins, code => {
     snippets.push(code);
     return Bun.escapeHTML(code);
 });
@@ -182,9 +189,9 @@ try {
             const target = new URL(href, url).href;
             if (target.startsWith("https://guide.test/")) links.set(target, id);
         }
-        const scalar = primitives.find(type => section.name === "std." + type);
+        const scalar = [...scalars].find(type => section.name === "std." + type);
         if (scalar) {
-            assert.equal(data.title, "Primitive " + scalar);
+            assert.equal(data.title, "Built-in type " + scalar);
             assert(data.links.includes("../../language.html#types--ownership"));
             assert(data.anchors.includes("std" + scalar));
         } else assert(data.title?.includes(section.name), `Unexpected reference page: ${id}`);
@@ -264,10 +271,22 @@ try {
         }
 
         if (id === "api/index") {
-            assert.equal(await main.locator("h2").first().textContent(), "Primitive Types");
-            assert.deepEqual(await main.locator(".primitive-types a").allTextContents(), primitives);
-            assert.deepEqual(await page.locator('aside [data-group="primitive"] a').allTextContents(), primitives);
-            for (const type of primitives) assert.equal(await main.locator(`a[href="std/${type}.html"]`).count(), 1);
+            assert.deepEqual((await main.locator("h2").allTextContents()).slice(0, 3),
+                ["Built-in Types", "Prelude", "Top-level modules"]);
+            const prelude = new Map([...source.prelude].filter(([, name]) => name));
+            assert.equal(prelude.get("Vec"), "std.Vec");
+            assert.equal(prelude.get("Mutex"), "std.sync.Mutex");
+            for (const [key, selector, expected] of [
+                ["builtin", ".builtin-types", builtins], ["prelude", ".prelude", prelude],
+            ] as const) {
+                const shortcuts = await main.locator(selector + " a").evaluateAll(nodes =>
+                    nodes.map(el => [el.textContent, el.getAttribute("href")] as const));
+                assert.equal(shortcuts.length, expected.size);
+                assert.deepEqual(new Map(shortcuts), new Map([...expected].map(([label, name]) =>
+                    [label, resolver.paths.get(name!)])));
+                assert.deepEqual(await page.locator(`aside [data-group="${key}"] a`).allTextContents(),
+                    shortcuts.map(([label]) => label));
+            }
             const index: string[][] = await page.evaluate("symbols");
             const names = new Set(index.map(([name]) => name));
             assert(members.every(m => names.has(m.name)), "Missing member search entries");
@@ -370,10 +389,10 @@ try {
     await apiSearch.fill("std.Vec.psuh");
     assert.equal(await options.count(), 0);
     assert.equal(await page.locator("#results").textContent(), "No matching symbols");
-    for (const [query, module] of resolver.primitives) {
+    for (const [query, module] of builtins) {
         await apiSearch.fill(query);
         assert.equal(await firstName.textContent(), module);
-        assert.equal(await options.first().locator("small").textContent(), primitives.includes(query) ? "Primitive" : "Module");
+        assert.equal(await options.first().locator("small").textContent(), scalars.has(query) ? "Built-in type" : "Module");
         assert.equal(await options.first().getAttribute("href"), base + "api/" + sections.get(module)!.path);
     }
     for (const name of ["std.log", "std.Log"]) {

@@ -47,7 +47,7 @@ function showResults(open) {
 
 function matches(query) {
     const lower = query.toLowerCase();
-    const preferred = primitiveModules.get(lower);
+    const preferred = builtinModules.get(lower);
     const found = [];
     for (const [name, path, kind] of symbols) {
         const key = name.toLowerCase();
