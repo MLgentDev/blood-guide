@@ -159,3 +159,12 @@ article .symbol-heading { margin: 0 0 .6em; }
 .api-member.field { padding-block: .5em; }
 .field .symbol-heading code { font-weight: 400; white-space: normal; }
 .field > p { margin-block: .4em; }
+
+.primitive-types {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    font-family: var(--mono-font);
+}
+.primitive-types a { padding-block: .75em; }
+.type-guide { font-size: 1.4rem; color: var(--sidebar-fg); }
+@media (max-width: 550px) { .primitive-types { grid-template-columns: repeat(4, 1fr); } }

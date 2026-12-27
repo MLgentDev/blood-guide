@@ -1,4 +1,4 @@
-import { memberAnchor, shortName, type Entry, type Section } from "./reference";
+import { memberAnchor, primitives as scalarTypes, shortName, type Entry, type Section } from "./reference";
 import type { sourceIndex } from "./source";
 import type { CodeLink } from "./shiki";
 
@@ -7,8 +7,8 @@ const signatureKinds = new Set(["const", "struct", "enum", "refined", "trait", "
 const identifier = /\[[A-Z]\]|\b[A-Za-z_]\w*(?:\.\w+)*/g;
 const inlineIdentifier = new RegExp(/\[\[([\w.]+)\]\]/.source + "|" + identifier.source, "g");
 const modules = new Map<string, string>([
-    ...["bool", "u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64", "f16", "f32", "f64", "buf", "simd"]
-        .map(name => [name, "std." + name] as const),
+    ...scalarTypes.map(name => [name, "std." + name] as const),
+    ["buf", "std.buf"], ["simd", "std.simd"],
     ["str", "std.text"], ["[T]", "std.slice"],
 ]);
 

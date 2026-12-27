@@ -32,14 +32,14 @@ function metadata(path: string, title: string, description: string) {
 <meta name="twitter:image:alt" content="${imageAlt}">`;
 }
 
-export function apiMetadata(section?: Section) {
+export function apiMetadata(section?: Section, title = section?.name) {
     if (!section) return metadata("api/index.html", "Blood Standard Library", "Blood standard library reference. Search modules, types, functions and their signatures.");
     const doc = section.declaration?.doc.trim().split(/\n\s*\n/)[0] ?? "";
     const text = Bun.markdown.render(doc, { code: () => "" }, { noHtmlBlocks: true, noHtmlSpans: true })
         .replace(/\[\[([\w.]+)\]\]/g, "$1").replace(/\s+/g, " ").trim();
     const summary = text.length > 160 ? text.slice(0, 160).replace(/\s+\S*$/, "") + "…" : text;
     const count = section.children.length + section.members.length;
-    return metadata("api/" + section.path, section.name + " – Blood Standard Library", summary ? `${section.name} — ${summary}`
+    return metadata("api/" + section.path, title + " – Blood Standard Library", summary ? `${section.name} — ${summary}`
         : `${section.name} in the Blood standard library. ${count} public member${count === 1 ? "" : "s"}.`);
 }
 

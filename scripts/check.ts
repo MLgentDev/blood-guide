@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { crosslinks, usedBy } from "./crosslinks";
 import { sourceIndex } from "./source";
 import { chromium } from "playwright";
-import { extract, category, typedMembers } from "./reference";
+import { extract, category, primitives, typedMembers } from "./reference";
 
 // Render the actual build under its Pages subpath, without a running preview.
 const base = "https://guide.test/blood-guide/";
@@ -77,7 +77,7 @@ for (const [id, section] of references) {
     const previous = references.get(samples.get(key) ?? "");
     if (!previous || section.members.length > previous.members.length) samples.set(key, id);
 }
-const pages = [...chapters, "api/index", ...new Set([...samples.values(), "api/std/vec", "api/std/map", "api/std/text"])];
+const pages = [...chapters, "api/index", ...new Set([...samples.values(), "api/std/vec", "api/std/map", "api/std/text", "api/std/i32"])];
 const browser = await chromium.launch();
 try {
     const page = await browser.newPage({ viewport: { width: 1440, height: 844 }, colorScheme: "light" });
@@ -182,7 +182,12 @@ try {
             const target = new URL(href, url).href;
             if (target.startsWith("https://guide.test/")) links.set(target, id);
         }
-        assert(data.title?.includes(section.name), `Unexpected reference page: ${id}`);
+        const scalar = primitives.find(type => section.name === "std." + type);
+        if (scalar) {
+            assert.equal(data.title, "Primitive " + scalar);
+            assert(data.links.includes("../../language.html#types--ownership"));
+            assert(data.anchors.includes("std" + scalar));
+        } else assert(data.title?.includes(section.name), `Unexpected reference page: ${id}`);
         const usage = usages.get(section.name);
         const count = usage && new Set([...usage.parameters, ...usage.returns]).size;
         assert.equal(data.usageCount, count ? `(${count})` : undefined, id);
@@ -259,6 +264,10 @@ try {
         }
 
         if (id === "api/index") {
+            assert.equal(await main.locator("h2").first().textContent(), "Primitive Types");
+            assert.deepEqual(await main.locator(".primitive-types a").allTextContents(), primitives);
+            assert.deepEqual(await page.locator('aside [data-group="primitive"] a').allTextContents(), primitives);
+            for (const type of primitives) assert.equal(await main.locator(`a[href="std/${type}.html"]`).count(), 1);
             const index: string[][] = await page.evaluate("symbols");
             const names = new Set(index.map(([name]) => name));
             assert(members.every(m => names.has(m.name)), "Missing member search entries");
@@ -364,6 +373,7 @@ try {
     for (const [query, module] of resolver.primitives) {
         await apiSearch.fill(query);
         assert.equal(await firstName.textContent(), module);
+        assert.equal(await options.first().locator("small").textContent(), primitives.includes(query) ? "Primitive" : "Module");
         assert.equal(await options.first().getAttribute("href"), base + "api/" + sections.get(module)!.path);
     }
     for (const name of ["std.log", "std.Log"]) {
