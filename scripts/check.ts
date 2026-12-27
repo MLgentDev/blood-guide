@@ -69,6 +69,7 @@ assert(sections.get("std.sim.SimHost")?.declaration?.bundleLayers?.includes("std
 assert(sections.get("std.sim.NetEnv")?.declaration?.bundleLayers?.includes("std.sim.SimClock"));
 assert.deepEqual(provides.get("std.sim.SimNet"), ["std.sys.Net"]);
 assert.deepEqual(provides.get("std.sys.Net.Live"), ["std.sys.Net"]);
+const bundles = entries.filter(entry => entry.kind === "bundle");
 const implementations = traitImplementations(entries, impls, resolver);
 for (const [type, name] of [
     ["bool", "std.Eq_for_bool"], ["i32", "std.Eq_for_i32"], ["str", "std.Eq_for_str"],
@@ -209,6 +210,10 @@ try {
                 shortcuts: [...doc.querySelectorAll(".section-links a")].map(a => a.getAttribute("href")),
                 layerLinks: [...doc.querySelectorAll(".layer-provider a")].map(a =>
                     [a.textContent, a.getAttribute("href")]),
+                memberships: [...doc.querySelectorAll(".included-in")].map(el => ({
+                    owner: el.closest("article")?.id ?? "",
+                    links: [...el.querySelectorAll("a")].map(a => [a.textContent, a.getAttribute("href")]),
+                })),
                 bundleRows: [...doc.querySelectorAll(".bundle-layers tbody tr")].map(row =>
                     [...row.querySelectorAll("a")].map(a => [a.textContent, a.getAttribute("href")])),
                 layerNav: [...doc.querySelectorAll('aside [data-group="layer"] a')].map(a =>
@@ -274,6 +279,12 @@ try {
         ];
         const bundle = section.declaration?.bundleLayers ?? [];
         const symbolLink = (name: string) => [name, "../" + resolver.paths.get(name)];
+        const memberships = [section.name, ...section.members.map(e => e.name)].flatMap(name => {
+            const links = bundles.filter(b => b.bundleLayers?.includes(name)).map(b => symbolLink(b.name));
+            const owner = name === section.name ? "" : name.slice(section.name.length + 1);
+            return links.length ? [{ owner, links }] : [];
+        });
+        assert.deepEqual(data.memberships, memberships, id);
         assert.deepEqual(data.bundleRows, bundle.map(name => {
             const services = provides.get(name);
             assert(services?.length, `Missing service for ${name}`);
@@ -561,6 +572,8 @@ try {
     await page.waitForURL(base + "api/std/sys.host.html");
     await page.locator(".bundle-layers").getByText("std.sys.Net.Live", { exact: true }).click();
     await page.waitForURL(base + "api/std/sys.net.html#Live");
+    await page.locator("#Live .included-in a").click();
+    await page.waitForURL(base + "api/std/sys.host.html");
     await page.goto(base + "api/std/sim.html#NetEnv");
     await page.waitForURL(base + "api/std/sim.netenv.html");
     await page.locator(".bundle-layers").getByText("std.sys.Net", { exact: true }).click();
@@ -568,6 +581,12 @@ try {
     await page.goto(base + "api/std/sim.clockctrl.html");
     await page.locator('.section-links a[href="#group-required-by"]').click();
     await page.locator(".layer-dependent").getByText("std.sim.SimNet", { exact: true }).click();
+    await page.waitForURL(base + "api/std/sim.simnet.html");
+    assert.deepEqual(await page.locator("main > .included-in a").allTextContents(),
+        ["std.sim.NetEnv", "std.sim.SimHost"]);
+    await page.locator("main > .included-in a").last().click();
+    await page.waitForURL(base + "api/std/sim.simhost.html");
+    await page.locator(".bundle-layers").getByText("std.sim.SimNet", { exact: true }).click();
     await page.waitForURL(base + "api/std/sim.simnet.html");
     await page.locator('main > .signature a[title="std.sim.ClockCtrl"]').click();
     await page.waitForURL(base + "api/std/sim.clockctrl.html");

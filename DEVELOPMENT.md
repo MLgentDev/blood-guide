@@ -60,6 +60,7 @@ Bundle pages list layers in declaration order and link to the services each
 layer provides. The generator reads the full declaration from `blood show
 --json` because `--sig` omits the layer list. It resolves unqualified names
 within the bundle namespace and checks each layer against the public API.
+Each layer declaration links back to its bundles under **Included in**.
 
 On service pages, **Layers** includes local declarations and links to layers
 from other namespaces. The generator reads the services after the layer

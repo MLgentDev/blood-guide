@@ -14,7 +14,7 @@ const highlighter = await bloodHighlighter(version);
 const source = await sourceIndex(entries, version);
 const { builtins, scalars } = builtinTypes(sections, highlighter.isBuiltin);
 const links = crosslinks(sections, source, builtins, highlighter.render);
-const { providers, requiredBy, provides } = layerRelationships(entries, links);
+const { providers, requiredBy, provides, includedIn } = layerRelationships(entries, links);
 const implementations = traitImplementations(entries, impls, links);
 const usages = usedBy(sections, callers, links);
 const { lines } = source;
@@ -81,10 +81,13 @@ function nestedMembers(entry: Entry) {
 function declaration(entry: Entry) {
     const line = lines.get(entry.name);
     const source = `https://github.com/anomalyco/blood/blob/v${version}/${entry.file}` + (line ? `#L${line}` : "");
+    const bundles = includedIn.get(entry.name);
+    const membership = bundles ? `<p class="included-in"><strong>Included in</strong> ${bundles.map(name =>
+        `<a href="../${links.paths.get(name)}">${escape(name)}</a>`).join(" · ")}</p>` : "";
     return `<div class="signature">
         <pre><code class="language-blood">${highlighter.render(entry.sig, links.signature(entry))}</code></pre>
         <a href="${escape(source)}" title="${escape(entry.file)}">Source</a>
-    </div>${links.documentation(entry)}`;
+    </div>${membership}${links.documentation(entry)}`;
 }
 
 function row(section: Section, link: string) {

@@ -201,7 +201,15 @@ export function layerRelationships(entries: Entry[], links: ReturnType<typeof cr
             index.set(title, layers);
         }
     }
-    return { providers, requiredBy, provides };
+    const includedIn = new Map<string, string[]>();
+    for (const bundle of entries) {
+        for (const name of bundle.bundleLayers ?? []) {
+            const bundles = includedIn.get(name) ?? [];
+            bundles.push(bundle.name);
+            includedIn.set(name, bundles);
+        }
+    }
+    return { providers, requiredBy, provides, includedIn };
 }
 
 export type Usage = { parameters: Set<string>; returns: Set<string> };
