@@ -1,3 +1,4 @@
+import { apiMetadata, writeMetadata } from "./metadata";
 import { crosslinks } from "./crosslinks";
 import { sourceIndex } from "./source";
 import { join } from "node:path";
@@ -146,6 +147,7 @@ async function writePage(section?: Section) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title}Blood Standard Library · v${escape(version)}</title>
+${apiMetadata(section)}
 <link rel="icon" type="image/png" sizes="32x32" href="${root}favicon.png">
 <link rel="icon" type="image/svg+xml" href="${root}favicon.svg">
 <link rel="stylesheet" href="${root}variables.css">
@@ -199,6 +201,7 @@ for (const section of sections.values()) {
     await writePage(section);
 }
 highlighter.dispose();
+await writeMetadata(stage);
 await Bun.write(join(out, "reference.css"), Bun.file("theme/reference/reference.css"));
 const script = await Bun.file("theme/reference/reference.js").text();
 await Bun.write(join(out, "reference.js"), `const symbols = ${JSON.stringify(search)};\n${script}`);

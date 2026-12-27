@@ -7,6 +7,7 @@ src = "generated"
 create-missing = false
 
 [output.html]
+theme = ".cache/mdbook-theme"
 preferred-dark-theme = "coal"
 git-repository-url = "https://github.com/MLgentDev/blood-guide"
 additional-css = ["theme/code.css", "theme/shared/navigation.css"]

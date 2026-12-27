@@ -72,6 +72,18 @@ try {
     });
 
     await page.goto(base);
+    const publicBase = "https://mlgent.dev/blood-guide/";
+    function canonical(id: string) {
+        if (id === chapters[0] || id === "index") return publicBase;
+        return publicBase + (id.endsWith("/index") ? id.slice(0, -5) : id + ".html");
+    }
+    const expectedUrls = new Set([...chapters, "THIRD-PARTY-NOTICES", "api/index", ...references.keys()].map(canonical));
+    const sitemap = await page.evaluate(xml => {
+        const doc = new DOMParser().parseFromString(xml, "application/xml");
+        if (doc.documentElement.namespaceURI !== "http://www.sitemaps.org/schemas/sitemap/0.9") throw Error("Invalid sitemap");
+        return [...doc.querySelectorAll("urlset > url > loc")].map(loc => loc.textContent);
+    }, await Bun.file("book/sitemap.xml").text());
+    assert.deepEqual(sitemap.sort(), [...expectedUrls].sort(), "Unexpected sitemap URLs");
     assert.deepEqual(await page.locator(".chapter .part-title").allTextContents(),
         ["Language Guide"]);
     assert(await page.locator('.site-header a[href="https://github.com/MLgentDev/blood-guide"]').isVisible(), "Missing repository icon");
@@ -107,6 +119,8 @@ try {
             const code = [...doc.querySelectorAll(".signature code.language-blood")];
             return {
                 title: doc.querySelector("main h1")?.textContent,
+                canonical: [...doc.querySelectorAll('head link[rel="canonical"]')].map(e => e.getAttribute("href")),
+                descriptions: [...doc.querySelectorAll('head meta[name="description"]')].map(e => e.getAttribute("content")),
                 anchors: [...doc.querySelectorAll("[id]")].map(e => e.id),
                 links: [...doc.querySelectorAll("a[href]")].map(a => a.getAttribute("href")!),
                 members: [...doc.querySelectorAll(".api-member")].map(el => ({
@@ -125,6 +139,8 @@ try {
             if (target.startsWith("https://guide.test/")) links.set(target, id);
         }
         assert(data.title?.includes(section.name), `Unexpected reference page: ${id}`);
+        assert.deepEqual(data.canonical, [canonical(id)]);
+        assert(data.descriptions.length === 1 && data.descriptions[0]?.includes(section.name), `Missing description in ${id}`);
         assert(data.highlighted, `Missing highlighting in ${id}`);
         const expected = section.declaration ? [section.declaration, ...section.members] : section.members;
         const expectedMembers = expected.flatMap(entry => entry.members.map(m => ({
@@ -144,6 +160,13 @@ try {
         await page.setViewportSize({ width: 1440, height: 844 });
         await page.goto(url);
         await page.evaluate(() => document.fonts.ready);
+        if (id !== "print") {
+            assert.equal(await page.locator('head link[rel="canonical"]').getAttribute("href"), canonical(id));
+            const description = await page.locator('head meta[name="description"]').getAttribute("content");
+            assert(description?.trim(), `Empty description in ${id}`);
+            const topic = topics.find((t: { id: string }) => t.id === (id === "index" ? chapters[0] : id));
+            if (topic) assert.equal(description, topic.summary || topic.title);
+        }
         if (["index", "api/index", "api/std/vec"].includes(id)) {
             const icons = await page.locator('link[rel~="icon"]').evaluateAll(nodes =>
                 nodes.map(node => (node as HTMLLinkElement).href));
@@ -375,7 +398,7 @@ try {
     await checkCopy("main > .symbol-heading", "name", "std.Vec");
     await checkCopy("#push", "link", vec + "#push");
     assert.deepEqual(errors, []);
-    console.log(`Checked ${chapters.length} chapters, ${examples} examples, ${signatures} API signatures, ${members.length} members, ${lines.size} source locations, ${links.size} internal links and search.`);
+    console.log(`Checked ${chapters.length} chapters, ${examples} examples, ${signatures} API signatures, ${members.length} members, ${lines.size} source locations, ${links.size} internal links, ${sitemap.length} sitemap URLs and search.`);
 } finally {
     await browser.close();
 }

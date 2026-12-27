@@ -47,11 +47,12 @@ format_plain_text() {
 
 version=$(blood --version --json | jq -er '.version | strings | select(length > 0)')
 printf 'Generating guide for Blood %s\n' "$version"
-topics=$(blood guide list --json | jq -er '
+blood guide list --json > "$stage/topics.json"
+topics=$(jq -er '
     .topics[] |
     if (.id | test("^[a-zA-Z0-9_-]+$")) and .id != "SUMMARY"
     then [.id, .title] | @tsv
-    else error("Invalid topic ID: \(.id)") end')
+    else error("Invalid topic ID: \(.id)") end' "$stage/topics.json")
 topic_ids=$(cut -f1 <<< "$topics" | paste -sd '|')
 printf '# Summary\n\n# Language Guide\n\n' > "$stage/SUMMARY.md"
 while IFS=$'\t' read -r id title; do
@@ -78,6 +79,11 @@ sed -E 's@[{][{] resource "fonts/([^"]+)" [}][}]@\1@g' "$theme/fonts/fonts.css" 
 cp theme/code.css theme/favicon.{svg,png} "$stage/api/"
 cp theme/shared/navigation.{css,js} "$stage/api/"
 
+# Replace mdBook's book-wide description with per-chapter tags in the head partial.
+mkdir -p .cache/mdbook-theme
+sed '/<meta name="description"/d' "$theme/index.hbs" > .cache/mdbook-theme/index.hbs
+cp "$stage/head.hbs" theme/favicon.{svg,png} .cache/mdbook-theme/
+
 # Keep the upstream notice in the web and print editions without numbering it.
 cp THIRD-PARTY-NOTICES.md "$stage/THIRD-PARTY-NOTICES.md"
 printf '\n[Third-party notices](THIRD-PARTY-NOTICES.md)\n' >> "$stage/SUMMARY.md"
@@ -85,6 +91,7 @@ printf '\n[Third-party notices](THIRD-PARTY-NOTICES.md)\n' >> "$stage/SUMMARY.md
 # Publish only after every topic was extracted successfully.
 rm -rf -- generated/api
 mv "$stage/api" generated/api
+mv "$stage/sitemap.xml" generated/
 rm -f -- generated/*.md
 mv "$stage"/*.md generated/
 printf '%s\n' "$version" > generated/.blood-version

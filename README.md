@@ -117,6 +117,13 @@ Pull requests targeting `main` build the guide without publishing. Pushes to
 Each run installs the latest tools so scheduled builds can pick up new Blood
 releases without a repository change.
 
+The build publishes [sitemap.xml](https://mlgent.dev/blood-guide/sitemap.xml)
+for pages under `/blood-guide/`. The first chapter shares its canonical URL
+with the homepage. Guide descriptions come from `blood guide list --json`.
+API descriptions use the first paragraph of the declaration comment when
+available and the public member count otherwise. If the site moves, update
+the public URL in `scripts/metadata.ts` and `scripts/check.ts`.
+
 ## License
 
 The Blood Guide generator and custom styles are distributed under the
