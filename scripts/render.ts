@@ -75,6 +75,17 @@ function sidebarGroup(key: string, label: string, count: number, items: string) 
     </details></li>`;
 }
 
+function breadcrumbs(section: Section) {
+    const parts = section.name.split(".");
+    const items = ['<li><a href="../index.html">Standard Library</a></li>'];
+    for (let i = 1; i < parts.length; i++) {
+        const parent = sections.get(parts.slice(0, i).join("."))!;
+        items.push(`<li><a href="../${parent.path}">${escape(shortName(parent.name))}</a></li>`);
+    }
+    items.push(`<li aria-current="page">${escape(shortName(section.name))}</li>`);
+    return `<nav class="breadcrumbs" aria-label="Breadcrumb"><ol>${items.join("")}</ol></nav>`;
+}
+
 function sectionPage(section: Section) {
     const title = escape(section.name);
     const parent = sections.get(section.name.split(".").slice(0, -1).join("."));
@@ -179,6 +190,7 @@ ${apiMetadata(section)}
         <div id="results" role="listbox" aria-label="Matching symbols" hidden></div>
     </div>
     <div class="content"><main>
+    ${section ? breadcrumbs(section) : ""}
     ${body}
     <footer><a href="${root}../THIRD-PARTY-NOTICES.html">Third-party notices</a> · <a href="#top">Back to top ↑</a></footer>
     </main></div>

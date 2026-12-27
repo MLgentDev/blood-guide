@@ -27,6 +27,19 @@ summary { cursor: pointer; }
 [data-group] .chapter { margin: 0; padding-left: 1.2em; }
 [data-group] a[aria-current] { font-weight: 600; }
 .reference-page { padding-inline: var(--page-padding); }
+.breadcrumbs ol {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .4em .65em;
+    padding: 0;
+    margin: 1.5em 0 0;
+    list-style: none;
+    color: var(--sidebar-fg);
+    font-size: 1.4rem;
+    overflow-wrap: anywhere;
+}
+.breadcrumbs li + li::before { content: "›" / ""; margin-right: .65em; }
+.breadcrumbs + .symbol-heading { margin-top: .6em; }
 
 #results {
     position: absolute;
@@ -61,7 +74,7 @@ small { font: 1.4rem var(--mono-font); margin-left: .4em; }
 article, .row, main h2 { border-bottom: 1px solid var(--table-border-color); }
 article { padding-block: 1.3em; }
 article > :last-child { margin-bottom: 0; }
-article:target h3 a { text-decoration: underline; text-underline-offset: .25em; }
+:is(article, .api-member):target > .symbol-heading a { text-decoration: underline; text-underline-offset: .25em; }
 .signature {
     display: flex;
     gap: 1rem;
@@ -140,7 +153,6 @@ article .symbol-heading { margin: 0 0 .6em; }
 .api-member { padding-block: 1em; border-bottom: 1px solid var(--table-border-color); }
 .api-member .symbol-heading { margin: 0; }
 .api-member :is(h3, h5) { margin: 0; font-size: 1em; overflow-wrap: anywhere; }
-.api-member:target .symbol-heading a { text-decoration: underline; text-underline-offset: .25em; }
 .api-member > :last-child { margin-bottom: 0; }
 .member-list { padding-left: 1em; border-left: 3px solid var(--table-border-color); }
 .member-list h4 { margin: 1.5em 0 0; }

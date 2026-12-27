@@ -184,11 +184,26 @@ function trackScroll() {
     }
     markLocation(headings[low - 1]?.id);
 }
+function followFragment() {
+    markLocation(location.hash.slice(1), true);
+    const heading = document.querySelector(":is(article, .api-member):target > .symbol-heading");
+    if (!heading || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const tint = "color-mix(in srgb, var(--links) 20%, transparent)";
+    heading.animate([
+        { backgroundColor: tint },
+        { backgroundColor: tint, offset: .35 },
+        { backgroundColor: "transparent" },
+    ], { duration: 1800, easing: "ease-out" });
+}
 if (headings.length) {
     window.addEventListener("scroll", trackScroll, { passive: true });
-    window.addEventListener("hashchange", () => markLocation(location.hash.slice(1), true));
+    window.addEventListener("hashchange", followFragment);
+    // Selecting the current result again doesn't fire hashchange.
+    results.addEventListener("click", event => {
+        if (location.hash && event.target.closest("a")?.href === location.href) followFragment();
+    });
     window.addEventListener("load", () => {
-        if (location.hash) markLocation(location.hash.slice(1), true);
+        if (location.hash) followFragment();
         else trackScroll();
     });
 }

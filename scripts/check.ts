@@ -129,6 +129,10 @@ try {
             const code = [...doc.querySelectorAll(".signature code.language-blood")];
             return {
                 title: doc.querySelector("main h1")?.textContent,
+                trail: [...doc.querySelectorAll(".breadcrumbs li")].map(li => ({
+                    label: li.textContent, href: li.querySelector("a")?.getAttribute("href") ?? null,
+                    current: li.getAttribute("aria-current"),
+                })),
                 canonical: [...doc.querySelectorAll('head link[rel="canonical"]')].map(e => e.getAttribute("href")),
                 descriptions: [...doc.querySelectorAll('head meta[name="description"]')].map(e => e.getAttribute("content")),
                 anchors: [...doc.querySelectorAll("[id]")].map(e => e.id),
@@ -149,6 +153,15 @@ try {
             if (target.startsWith("https://guide.test/")) links.set(target, id);
         }
         assert(data.title?.includes(section.name), `Unexpected reference page: ${id}`);
+        const parts = section.name.split(".");
+        assert.deepEqual(data.trail, [
+            { label: "Standard Library", href: "../index.html", current: null },
+            ...parts.map((label, i) => {
+                const current = i === parts.length - 1;
+                const parent = sections.get(parts.slice(0, i + 1).join("."))!;
+                return { label, href: current ? null : "../" + parent.path, current: current ? "page" : null };
+            }),
+        ], `Incorrect breadcrumb in ${id}`);
         assert.deepEqual(data.canonical, [canonical(id)]);
         assert(data.descriptions.length === 1 && data.descriptions[0]?.includes(section.name), `Missing description in ${id}`);
         assert(data.highlighted, `Missing highlighting in ${id}`);
@@ -345,6 +358,8 @@ try {
     assert.equal(await options.first().locator("small").textContent(), "Variant");
     await apiSearch.press("Enter");
     await page.waitForURL(base + "api/std/crypto.html#AeadError.InputTooLong");
+    const targetHeading = page.locator(":target > .symbol-heading");
+    assert(await targetHeading.evaluate(el => el.getAnimations().length > 0), "Search result was not highlighted");
     await checkCopy('[id="AeadError.InputTooLong"]', "name", "std.crypto.AeadError.InputTooLong");
     await apiSearch.fill("std.sys.Fs.native_fd");
     assert.equal(await options.first().locator("small").textContent(), "Operation");
@@ -353,14 +368,20 @@ try {
     await checkCopy("#native_fd", "link", base + "api/std/sys.fs.html#native_fd");
     for (const [module, id] of [["index", "Json"], ["text", "next_field"], ["sys.thread", "spawn"]]) {
         await page.goto(base + `api/std/${module}.html#${id}`);
+        assert(await targetHeading.evaluate(el => el.getAnimations().length > 0), "Direct link was not highlighted");
         const selector = "#" + id + " .api-example";
         const code = await page.locator(selector + " pre code").textContent();
         assert(code);
         await checkCopy(selector, "example", code);
     }
+    await page.locator(".breadcrumbs").getByRole("link", { name: "sys", exact: true }).click();
+    await page.waitForURL(base + "api/std/sys.html");
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto(base + "api/std/map.html");
     await page.locator('main p a[title="std.Map.remove"]').first().click();
     await page.waitForURL(base + "api/std/map.html#remove");
+    assert.equal(await targetHeading.evaluate(el => el.getAnimations().length), 0);
+    await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.locator('#get code a[title="std.Eq"]').first().click();
     await page.waitForURL(base + "api/std/index.html#Eq");
     await page.goto(base + "api/std/vec.html#push");
