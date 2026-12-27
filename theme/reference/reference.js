@@ -166,7 +166,7 @@ function revealCurrent() {
     }
 }
 function markLocation(id, explicit = false) {
-    const next = targets.get(id?.split(".")[0]);
+    const next = targets.get(id) ?? targets.get(id?.split(".")[0]);
     if (!explicit && current === next) return;
     const previousGroup = current?.closest("details[data-group]");
     current?.removeAttribute("aria-current");
@@ -258,12 +258,13 @@ if (section) {
     document.querySelector("main").addEventListener("click", async event => {
         const button = event.target.closest(".copy-actions button, .api-example .clip-button");
         if (!button) return;
-        const id = button.closest(".api-member, article")?.id;
+        const symbol = button.closest(".api-member, article");
+        const id = symbol?.id;
         const url = new URL(location.href);
         url.search = "";
         url.hash = "";
         if (id) url.hash = id;
-        const name = id ? section + "." + id : section;
+        const name = symbol?.dataset.name ?? (id ? section + "." + id : section);
         const signature = button.closest(".symbol-heading")?.nextElementSibling?.querySelector("pre code");
         const example = button.closest(".api-example")?.querySelector("pre code");
         const values = { signature: signature?.textContent, example: example?.textContent, name, link: url.href };

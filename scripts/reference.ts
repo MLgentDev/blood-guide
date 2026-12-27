@@ -4,9 +4,35 @@ import { join } from "node:path";
 
 type SymbolInfo = { name: string; visibility: string; file: string; kind: string };
 type MemberDoc = { name: string; doc: string; ty?: string };
-export type Member = MemberDoc & { kind: "variant" | "operation" | "trait-method"; sig?: string };
+export type Member = MemberDoc & { kind: "field" | "variant" | "operation" | "trait-method"; sig?: string };
 export type Entry = { name: string; kind: string; sig: string; file: string; doc: string; members: Member[] };
-type Shown = Omit<Entry, "kind" | "members"> & { member_docs: MemberDoc[] };
+type Shown = Omit<Entry, "kind" | "members"> & { member_docs: MemberDoc[]; text: string };
+
+// Blood 0.0.25 only prints visibility in the text alongside member_docs.
+// Require an exact match in declaration order before trusting any visibility.
+export function typedMembers(entry: Pick<Shown, "name" | "text" | "member_docs">, kind: "struct" | "enum") {
+    const members: Member[] = [];
+    if (!entry.member_docs.length) return members;
+    const block = entry.text.split("\nMembers:\n").at(1);
+    const rows = block?.split("\n").filter(line => /^  \S/.test(line));
+    if (rows?.length !== entry.member_docs.length) throw new Error(`Invalid member list: ${entry.name}`);
+    for (const [i, member] of entry.member_docs.entries()) {
+        const { name, ty } = member;
+        const field = kind === "struct";
+        const suffix = field ? ": " + ty : ty ? (ty.startsWith("{") ? " " : "") + ty : "";
+        const head = rows[i].slice(2).split("  // ")[0].replace(/^(priv )?r#/, "$1");
+        if (!/^\w+$/.test(name) || (field && !ty) || (head !== name + suffix && head !== "priv " + name + suffix)) {
+            throw new Error(`Cannot verify member visibility: ${entry.name}.${name}`);
+        }
+        if (head.startsWith("priv ")) continue;
+        members.push({ ...member, name: entry.name + "." + name, kind: field ? "field" : "variant" });
+    }
+    return members;
+}
+
+export function memberAnchor(member: Member) {
+    return (member.kind === "field" ? "field." : "") + shortName(member.name);
+}
 
 async function signatures(dir: string, names: string[]) {
     const entries: Shown[] = [];
@@ -65,13 +91,7 @@ export async function extract() {
         const entries: Entry[] = [];
         for (const entry of await signatures(dir, names)) {
             const kind = kinds.get(entry.name)!;
-            const members: Member[] = [];
-            if (kind === "enum") {
-                for (const m of entry.member_docs) {
-                    if (!/^\w+$/.test(m.name)) throw new Error(`Invalid variant of ${entry.name}: ${m.name}`);
-                    members.push({ ...m, name: entry.name + "." + m.name, kind: "variant" });
-                }
-            }
+            const members = kind === "struct" || kind === "enum" ? typedMembers(entry, kind) : [];
             entries.push({ ...entry, kind, members });
         }
         await addFunctions(dir, entries);

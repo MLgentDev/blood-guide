@@ -155,3 +155,7 @@ article .symbol-heading { margin: 0 0 .6em; }
 .more-uses summary { color: var(--links); padding-block: .5em; }
 .more-uses[open] summary span:first-child,
 .more-uses:not([open]) summary span:last-child { display: none; }
+
+.api-member.field { padding-block: .5em; }
+.field .symbol-heading code { font-weight: 400; white-space: normal; }
+.field > p { margin-block: .4em; }

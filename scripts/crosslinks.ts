@@ -1,4 +1,4 @@
-import { shortName, type Entry, type Section } from "./reference";
+import { memberAnchor, shortName, type Entry, type Section } from "./reference";
 import type { sourceIndex } from "./source";
 import type { CodeLink } from "./shiki";
 
@@ -19,6 +19,7 @@ function example(block: string, highlight: (code: string) => string) {
 export function crosslinks(sections: Map<string, Section>, source: Awaited<ReturnType<typeof sourceIndex>>,
     highlight: (code: string) => string = Bun.escapeHTML) {
     const paths = new Map<string, string>();
+    const fieldPaths = new Map<string, string>();
     const signatureNames = new Set<string>();
     function register(name: string, path: string) {
         if (paths.has(name)) throw new Error(`Duplicate API symbol: ${name}`);
@@ -29,7 +30,9 @@ export function crosslinks(sections: Map<string, Section>, source: Awaited<Retur
         if (signatureKinds.has(entry.kind)) signatureNames.add(entry.name);
         for (const member of entry.members) {
             const separator = path.includes("#") ? "." : "#";
-            register(member.name, path + separator + shortName(member.name));
+            const href = path + separator + memberAnchor(member);
+            if (member.kind === "field") fieldPaths.set(member.name, href);
+            else register(member.name, href);
         }
     }
     for (const section of sections.values()) {
@@ -37,6 +40,9 @@ export function crosslinks(sections: Map<string, Section>, source: Awaited<Retur
         else register(section.name, section.path);
         for (const entry of section.members) registerEntry(entry, section.path + "#" + shortName(entry.name));
     }
+
+    // Fields can share a qualified name with a method. Keep existing method links.
+    for (const [name, path] of fieldPaths) if (!paths.has(name)) register(name, path);
 
     // The exported path and source namespace may differ (e.g. std.rt functions in std.sync).
     // Avoid a global short-name lookup: e.g. several modules define Options.
@@ -92,7 +98,7 @@ export function crosslinks(sections: Map<string, Section>, source: Awaited<Retur
                 return `<code>${text}</code>`;
             });
     }
-    return { paths, signature, documentation };
+    return { paths, fieldPaths, signature, documentation };
 }
 
 export type Usage = { parameters: Set<string>; returns: Set<string> };

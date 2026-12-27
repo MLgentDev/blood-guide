@@ -40,13 +40,17 @@ own pages. Groups follow the compiler's declaration kinds. As described in
 `blood guide language`, a function `T.f` with a first parameter of type `T`
 is listed as a method.
 
-Enum variants, service operations and trait methods appear under their owner
-and in search. The generator reads enum variants from `member_docs`. For
-services and traits, this list can include private functions and omit
+Public struct fields and enum variants appear under their owner and in search.
+Blood 0.0.25 supplies names, types and comments in `member_docs`, but marks
+private members only in the accompanying `text`. The generator checks both
+lists in declaration order and stops if names or types disagree. Field anchors
+use a `field.` prefix so a method with the same name keeps its existing link.
+
+For services and traits, `member_docs` can include private functions and omit
 undocumented ones. The generator finds function names in the declarations
 returned by `blood show --json`, then requests their signatures and comments
 in batches with `blood show --json --sig --docs`. It skips functions marked
-`priv`. Struct fields remain excluded because they can also be private.
+`priv`.
 
 On dedicated struct, enum and refined type pages, **Used by** lists public
 functions from other pages. The generator batches a single

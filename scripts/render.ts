@@ -2,7 +2,7 @@ import { apiMetadata, writeMetadata } from "./metadata";
 import { crosslinks, usedBy, type Usage } from "./crosslinks";
 import { sourceIndex } from "./source";
 import { join } from "node:path";
-import { extract, category, shortName, type Entry, type Member, type Section } from "./reference";
+import { extract, category, memberAnchor, shortName, type Entry, type Member, type Section } from "./reference";
 import { bloodHighlighter } from "./shiki";
 
 const [, , stage, version] = Bun.argv;
@@ -16,6 +16,7 @@ const links = crosslinks(sections, source, highlighter.render);
 const usages = usedBy(sections, callers, links);
 const { lines } = source;
 const kinds = new Map([
+    ["field", ["Field", "Fields"]],
     ["variant", ["Variant", "Variants"]], ["operation", ["Operation", "Operations"]],
     ["trait-method", ["Trait method", "Trait methods"]],
     ["module", ["Module", "Modules"]], ["struct", ["Struct", "Structs"]],
@@ -40,10 +41,18 @@ function groupEntries(section: Section) {
 function memberDetails(member: Member, id: string, nested: boolean) {
     const tag = nested ? "h5" : "h3";
     const sig = member.sig ?? member.ty;
-    const code = sig ? `<pre><code class="language-blood">${highlighter.render(sig, links.signature({ name: member.name, sig }))}</code></pre>` : "";
+    const code = sig ? `<code class="language-blood">${highlighter.render(sig, links.signature({ name: member.name, sig }))}</code>` : "";
+    const name = `<a href="#${escape(id)}">${escape(shortName(member.name))}</a>`;
+    if (member.kind === "field") {
+        return `<section class="api-member field" id="${escape(id)}" data-name="${escape(member.name)}">
+            <div class="symbol-heading"><${tag}>${name}: ${code}</${tag}></div>
+            ${links.documentation(member)}
+        </section>`;
+    }
+    const block = code ? `<pre>${code}</pre>` : "";
     return `<section class="api-member" id="${escape(id)}">
-        <div class="symbol-heading"><${tag}><a href="#${escape(id)}">${escape(shortName(member.name))}</a></${tag}></div>
-        ${member.sig ? `<div class="signature">${code}</div>` : code}
+        <div class="symbol-heading"><${tag}>${name}</${tag}></div>
+        ${member.sig ? `<div class="signature">${block}</div>` : block}
         ${links.documentation(member)}
     </section>`;
 }
@@ -52,7 +61,7 @@ function nestedMembers(entry: Entry) {
     if (!entry.members.length) return "";
     const label = kinds.get(entry.members[0].kind)![1];
     const items = entry.members.map(member =>
-        memberDetails(member, shortName(entry.name) + "." + shortName(member.name), true));
+        memberDetails(member, shortName(entry.name) + "." + memberAnchor(member), true));
     return `<div class="member-list"><h4>${label} <small>${items.length}</small></h4>${items.join("")}</div>`;
 }
 
@@ -128,13 +137,14 @@ function sectionPage(section: Section) {
         body += `<h2 id="group-${escape(key)}">${label} <small>${items.length}</small></h2>`;
         for (const entry of items) {
             const name = escape(shortName(entry.name));
-            const href = "path" in entry ? "../" + entry.path : "#" + name;
+            const id = "members" in entry ? name : memberAnchor(entry);
+            const href = "path" in entry ? "../" + entry.path : "#" + id;
             const link = `<a href="${href}">${name}</a>`;
             itemsNav += `<li class="chapter-item">${link}</li>`;
             if ("path" in entry) {
                 body += row(entry, link);
             } else if (!("members" in entry)) {
-                body += memberDetails(entry, name, false);
+                body += memberDetails(entry, id, false);
             } else {
                 body += `<article id="${name}"><div class="symbol-heading"><h3>${link}</h3></div>${declaration(entry)}${nestedMembers(entry)}</article>`;
             }
@@ -227,16 +237,17 @@ ${apiMetadata(section)}
 
 const search: string[][] = [];
 function addSymbol(name: string, kind: string) {
-    search.push([name, links.paths.get(name)!, kinds.get(kind)?.[0] ?? kind]);
-}
-for (const entry of entries) {
-    for (const member of entry.members) addSymbol(member.name, member.kind);
+    const paths = kind === "field" ? links.fieldPaths : links.paths;
+    search.push([name, paths.get(name)!, kinds.get(kind)?.[0] ?? kind]);
 }
 await writePage();
 for (const section of sections.values()) {
     addSymbol(section.name, section.declaration?.kind ?? "module");
     for (const entry of section.members) addSymbol(entry.name, category(entry, section.name));
     await writePage(section);
+}
+for (const entry of entries) {
+    for (const member of entry.members) addSymbol(member.name, member.kind);
 }
 highlighter.dispose();
 await writeMetadata(stage);

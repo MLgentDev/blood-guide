@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { crosslinks, usedBy } from "./crosslinks";
 import { sourceIndex } from "./source";
 import { chromium } from "playwright";
-import { extract, category } from "./reference";
+import { extract, category, typedMembers } from "./reference";
 
 // Render the actual build under its Pages subpath, without a running preview.
 const base = "https://guide.test/blood-guide/";
@@ -13,10 +13,16 @@ assert(chapters.length > 0, "Blood returned no topics");
 const { entries, sections, callers } = await extract();
 const members = entries.flatMap(e => e.members);
 const memberNames = new Set(members.map(m => m.name));
+const fieldProbe = { name: "Example", member_docs: [{ name: "default", ty: "bool", doc: "" }] };
+assert.throws(() => typedMembers({ ...fieldProbe, text: "Members unavailable" }, "struct"));
+assert.throws(() => typedMembers({ ...fieldProbe, text: "\nMembers:\n  other: bool" }, "struct"));
+assert.equal(typedMembers({ ...fieldProbe, text: "\nMembers:\n  priv r#default: bool" }, "struct").length, 0);
+assert.equal(typedMembers({ ...fieldProbe, text: "\nMembers:\n  r#default: bool" }, "struct").length, 1);
 for (const name of ["std.sys.Fs.read", "std.sys.Fs.close", "std.Eq.eq", "std.crypto.Wipe.wipe_in_place"]) {
     assert(memberNames.has(name), `Missing public member: ${name}`);
 }
-for (const name of ["std.sys.Fs.native_watch_token", "std.rt.RtSys.realloc", "std.mem.Zeroable.zero_bits"]) {
+for (const name of ["std.sys.Fs.native_watch_token", "std.rt.RtSys.realloc", "std.mem.Zeroable.zero_bits",
+    "std.Map.keys", "cli.Arg.opts", "std.ffi.CStr.Raw", "std.rt.CStrPtr.Raw", "std.rt.ThreadPtr.Raw"]) {
     assert(!memberNames.has(name), `Private member exposed: ${name}`);
 }
 const source = await sourceIndex(entries, tag.slice(1));
@@ -155,13 +161,13 @@ try {
                 anchors: [...doc.querySelectorAll("[id]")].map(e => e.id),
                 links: [...doc.querySelectorAll("a[href]")].map(a => a.getAttribute("href")!),
                 members: [...doc.querySelectorAll(".api-member")].map(el => ({
-                    name: doc.body.dataset.section + "." + el.id,
-                    payload: el.querySelector(":scope > pre code.language-blood")?.textContent ?? "",
+                    name: doc.body.dataset.section + "." + el.id.replace(/(^|\.)field\./, "$1"),
+                    payload: el.querySelector(":scope > pre code.language-blood, .symbol-heading code.language-blood")?.textContent ?? "",
                     signature: el.querySelector(".signature code.language-blood")?.textContent ?? "",
                     documented: !!el.querySelector("p, ul, ol, blockquote"),
                 })),
                 signatures: code.map(e => e.textContent),
-                highlighted: [...doc.querySelectorAll("main pre code.language-blood")].every(e => e.querySelector("span[style]")),
+                highlighted: [...doc.querySelectorAll("main code.language-blood")].every(e => e.querySelector("span[style]")),
                 sources: [...doc.querySelectorAll(".signature > a")].map(a => a.getAttribute("href")),
             };
         }, html);
@@ -250,7 +256,9 @@ try {
             const index: string[][] = await page.evaluate("symbols");
             const names = new Set(index.map(([name]) => name));
             assert(members.every(m => names.has(m.name)), "Missing member search entries");
-            assert(entries.every(e => !e.members.length || ["enum", "service", "trait"].includes(e.kind)), "Unexpected member owner");
+            assert(entries.every(e => !e.members.length || ["struct", "enum", "service", "trait"].includes(e.kind)), "Unexpected member owner");
+            const fields = index.filter(([, , kind]) => kind === "Field").map(([name, path]) => [name, path]);
+            assert.deepEqual(new Map(fields), resolver.fieldPaths);
             assert(entries.every(entry => names.has(entry.name)), "Missing API search entries");
             for (const [name, path] of index) links.set(base + "api/" + path, name);
         }
@@ -415,6 +423,19 @@ try {
     await apiSearch.press("Enter");
     await page.waitForURL(base + "api/std/index.html#Eq.eq");
     await checkCopy('[id="Eq.eq"]', "signature", members.find(m => m.name === "std.Eq.eq")!.sig!);
+    await apiSearch.fill("std.MmapTable.header");
+    assert.deepEqual(await options.locator("small").allTextContents(), ["Method", "Field"]);
+    assert.equal(await options.first().getAttribute("href"), base + "api/std/mmaptable.html#header");
+    await options.nth(1).click();
+    const fieldUrl = base + "api/std/mmaptable.html#field.header";
+    await page.waitForURL(fieldUrl);
+    await checkCopy('[id="field.header"]', "name", "std.MmapTable.header");
+    await checkCopy('[id="field.header"]', "link", fieldUrl);
+    await apiSearch.fill("ListenOptions.v6_only");
+    await apiSearch.press("Enter");
+    await page.waitForURL(base + "api/std/sys.html#ListenOptions.field.v6_only");
+    await page.locator(':target .symbol-heading a[title="std.Option"]').click();
+    await page.waitForURL(base + "api/std/option.html");
     for (const [module, id] of [["index", "Json"], ["text", "next_field"], ["sys.thread", "spawn"]]) {
         await page.goto(base + `api/std/${module}.html#${id}`);
         assert(await targetHeading.evaluate(el => el.getAnimations().length > 0), "Direct link was not highlighted");
