@@ -31,6 +31,16 @@ Run `just` to list recipes. Use `just generate` to extract Markdown,
 `just build` to build the static site in `book/`, and `just clean` to
 remove both output directories.
 
+## Checking the guide
+
+Run `just check` to build the guide and test it in headless Chromium.
+Playwright downloads its browser on the first run. The checks use local
+files and verify chapter coverage, internal links and anchors, search,
+Blood code and highlighting, and desktop and mobile layouts.
+GitHub Actions runs the same checks before publishing. If the matching
+grammar is unavailable, you can still preview the plain code locally,
+but the checks prevent publishing an unhighlighted guide.
+
 ## How it works
 
 The generator reads topic titles and order from `blood guide list --json`.

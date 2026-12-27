@@ -12,6 +12,11 @@ generate:
 # Generate the guide and build static HTML
 build: (_mdbook "build")
 
+# Build and validate the generated site in headless Chromium
+check: build
+    bun --bun playwright install --only-shell chromium
+    bun scripts/check.ts
+
 _mdbook command: generate
     bun install --frozen-lockfile --ignore-scripts
     @title=$(sed -En 's/^title = "(.*)"$/\1/p' book.toml); \

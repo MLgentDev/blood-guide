@@ -57,7 +57,8 @@ while IFS=$'\t' read -r id title; do
         jq -L scripts -Rrs --arg title "$title" -f scripts/std.jq <<< "$body"
     else
         format_plain_text "$title" <<< "$body"
-    fi | jq -Rnr --arg ids "$topic_ids" -f scripts/links.jq > "$stage/$id.md"
+    fi | jq -Rnr --arg ids "$topic_ids" --arg topic "$id" --arg version "$version" \
+        -f scripts/links.jq > "$stage/$id.md"
     printf -- '- [%s](%s.md)\n' "$title" "$id" >> "$stage/SUMMARY.md"
 done <<< "$topics"
 

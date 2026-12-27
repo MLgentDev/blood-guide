@@ -29,8 +29,8 @@ jobs:
       - name: Install project tools
         run: mise install --minimum-release-age 0
 
-      - name: Build guide
-        run: just build
+      - name: Build and check guide
+        run: just check
 
       - uses: actions/upload-pages-artifact@v5
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
