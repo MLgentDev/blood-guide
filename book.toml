@@ -5,3 +5,6 @@ src = "generated"
 
 [build]
 create-missing = false
+
+[output.html]
+additional-css = ["theme/code.css"]

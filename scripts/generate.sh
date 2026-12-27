@@ -24,6 +24,30 @@ format_plain_text() {
             'Blood std '*) printf '%s\n\n' "$line" ;;
             '5 core laws:') printf '## 5 core laws\n\n' ;;
             '  '[1-5]'. '*) printf '%s\n' "${line#  }" ;;
+            'CLI: pub fn main('*)
+                printf '\n## CLI\n\n```blood\n'
+                # Expand the compact example only while its structure matches.
+                jq -Rr '
+                    sub(
+                        "^(?<main>pub fn main[^;]+) [{] " +
+                        "(?<host>provide [{][^{}]+[}]) [{] " +
+                        "(?<args>[^;]+); (?<cond>let [^{};]+ = if [^{};]+) [{] " +
+                        "(?<file>[^{}]+) [}] else [{] (?<stdin>[^{}]+) [}]; " +
+                        "(?<out>[^{}]+) [}] [}]$";
+                        "\(.main) {
+    \(.host) {
+        \(.args)
+        \(.cond) {
+            \(.file)
+        } else {
+            \(.stdin)
+        }
+        \(.out)
+    }
+}")
+                ' <<< "${line#CLI: }"
+                printf '```\n\n'
+                ;;
             *:) printf '## `%s`\n\n```text\n' "${line%:}"; block=true ;;
             *': '*)
                 printf '\n## `%s`\n\n```text\n%s\n' "${line%%: *}" "${line#*: }"
