@@ -20,3 +20,29 @@ main pre code {
         color: var(--shiki-dark) !important;
     }
 }
+
+/* Keep the release link visible when the book title no longer fits. */
+.menu-title:has(> a) {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+}
+
+.menu-title > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin-right: 0.25em;
+}
+
+.menu-title > a {
+    flex: none;
+    color: var(--links);
+    font-size: 0.8em;
+    font-weight: normal;
+}
+
+@media (max-width: 600px) {
+    .menu-title > span {
+        display: none;
+    }
+}

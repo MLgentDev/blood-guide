@@ -3,6 +3,7 @@ import { chromium } from "playwright";
 
 // Render the actual build under its Pages subpath, without a running preview.
 const base = "https://guide.test/blood-guide/";
+const tag = "v" + (await Bun.file("generated/.blood-version").text()).trim();
 const { topics } = await Bun.$`blood guide list --json`.json();
 const chapters: string[] = topics.map((topic: { id: string }) => topic.id);
 assert(chapters.length > 0, "Blood returned no topics");
@@ -56,6 +57,12 @@ try {
                 await page.setViewportSize({ width, height: 844 });
                 await page.reload();
                 await page.evaluate(() => document.fonts.ready);
+            }
+            if (id === "index") {
+                const release = page.locator(".menu-title a");
+                assert.equal(await release.getAttribute("href"), `https://github.com/anomalyco/blood/releases/tag/${tag}`);
+                assert.equal(await release.textContent(), tag);
+                await release.click({ trial: true, timeout: 3000 });
             }
             const fits = await page.evaluate(() =>
                 document.documentElement.scrollWidth <= innerWidth &&

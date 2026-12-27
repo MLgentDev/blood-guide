@@ -21,6 +21,11 @@ format_plain_text() {
         fi
         case "$line" in
             'Blood guide') ;;
+            'Workflow ('*'):')
+                line=${line#'Workflow ('}
+                printf '## Workflow\n\n%s\n\n```text\n' "${line%'):'}"
+                block=true
+                ;;
             '5 core laws:') printf '## 5 core laws\n\n' ;;
             '  '[1-5]'. '*) printf '%s\n' "${line#  }" ;;
             'CLI: pub fn main('*)
@@ -29,9 +34,9 @@ format_plain_text() {
                 printf '```\n\n'
                 ;;
             *.blood:) printf '## `%s`\n\n```blood\n' "${line%:}"; block=true ;;
-            *:) printf '## `%s`\n\n```text\n' "${line%:}"; block=true ;;
+            *:) printf '## %s\n\n```text\n' "${line%:}"; block=true ;;
             *': '*)
-                printf '\n## `%s`\n\n```text\n%s\n' "${line%%: *}" "${line#*: }"
+                printf '\n## %s\n\n```text\n%s\n' "${line%%: *}" "${line#*: }"
                 printf '```\n'
                 ;;
             *) printf '%s\n' "$line" ;;

@@ -9,6 +9,7 @@ create-missing = false
 [output.html]
 git-repository-url = "https://github.com/MLgentDev/blood-guide"
 additional-css = ["theme/code.css"]
+additional-js = ["theme/version.js"]
 
 [preprocessor.blood-highlight]
 command = "bun scripts/highlight.ts"
