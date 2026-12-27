@@ -39,6 +39,8 @@ format_plain_text() {
     if [[ $block == true ]]; then printf '```\n'; fi
 }
 
+version=$(blood --version --json | jq -er '.version | strings | select(length > 0)')
+printf 'Generating guide for Blood %s\n' "$version"
 topics=$(blood guide list --json | jq -er '
     .topics[] |
     if (.id | test("^[a-zA-Z0-9_-]+$")) and .id != "SUMMARY"
@@ -61,3 +63,4 @@ done <<< "$topics"
 # Publish only after every topic was extracted successfully.
 rm -f -- generated/*.md
 mv "$stage"/*.md generated/
+printf '%s\n' "$version" > generated/.blood-version

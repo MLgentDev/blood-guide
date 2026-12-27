@@ -24,8 +24,9 @@ It extracts each chapter from `blood guide <topic> --json` and formats the
 plain-text overview and standard library reference for mdBook.
 
 Both `generated/` and `book/` are ignored by Git. Local edits there will be
-overwritten. To refresh the preview after upgrading Blood, run
-`just generate` in another terminal.
+overwritten. The preview and static build include the installed Blood version
+in the book title. After upgrading Blood, restart `just blood-guide` to refresh
+both the title and the chapters.
 
 ## GitHub Pages
 

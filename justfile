@@ -3,16 +3,18 @@ default:
     @just --list
 
 # Generate and serve the guide locally
-blood-guide: generate
-    mdbook serve
+blood-guide: (_mdbook "serve")
 
 # Extract chapters and navigation from the installed Blood CLI
 generate:
     bash scripts/generate.sh
 
 # Generate the guide and build static HTML
-build: generate
-    mdbook build
+build: (_mdbook "build")
+
+_mdbook command: generate
+    @title=$(sed -En 's/^title = "(.*)"$/\1/p' book.toml); \
+    MDBOOK_BOOK__TITLE="$title · v$(cat generated/.blood-version)" mdbook {{command}}
 
 # Remove generated Markdown and HTML
 clean:
