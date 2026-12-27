@@ -7,7 +7,7 @@ import { bloodHighlighter } from "./shiki";
 const [, , stage, version] = Bun.argv;
 const out = join(stage, "api");
 const escape = Bun.escapeHTML;
-const { entries, sections, callers, impls, source } = await extract(version);
+const { entries, sections, callers, impls, source, raisedBy } = await extract(version);
 const highlighter = await bloodHighlighter(version);
 
 const { builtins, scalars } = builtinTypes(sections, highlighter.isBuiltin);
@@ -151,11 +151,13 @@ function sectionPage(section: Section) {
     const implId = isTrait ? "implementors" : "trait-implementations";
     const builtin = kind === "module" && [...builtins].find(([, page]) => page === section.name)?.[0];
     const implLabel = isTrait ? "Implementors" : "Trait Implementations" + (builtin ? " for " + escape(builtin) : "");
+    const raisers = raisedBy.get(section.name);
     const dependencies = requiredBy.get(section.name);
     const usage = usages.get(section.name);
     const related: string[] = [];
     if (implsForPage) related.push(`<a href="#${implId}">${implLabel}</a>`);
     if (dependencies) related.push('<a href="#group-required-by">Required by</a>');
+    if (raisers) related.push('<a href="#raised-by">Raised by</a>');
     if (usage) related.push('<a href="#used-by">Used by</a>');
     if (groups.length > 1 || related.length) {
         const shortcuts = groups.map(([key]) =>
@@ -215,6 +217,16 @@ function sectionPage(section: Section) {
             <summary id="group-required-by">Required by <small>(${layers.size + functions.size})</small></summary>
             ${usageGroup("Layers", layers)}
             ${usageGroup("Functions", functions)}
+        </details>`;
+    }
+    if (raisers) {
+        const { functions, operations, traitMethods } = raisers;
+        const count = functions.size + operations.size + traitMethods.size;
+        body += `<details class="related raised-by">
+            <summary id="raised-by">Raised by <small>(${count})</small></summary>
+            ${usageGroup("Functions", functions)}
+            ${usageGroup("Operations", operations)}
+            ${usageGroup("Trait methods", traitMethods)}
         </details>`;
     }
     if (usage) body += usagePanel(usage);

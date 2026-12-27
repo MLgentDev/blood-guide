@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { bloodHighlighter } from "./shiki";
 import { builtinTypes, crosslinks, serviceRelationships, traitImplementations, usedBy } from "./crosslinks";
 import { chromium } from "playwright";
-import { extract, errorTypes, category, memberCount, typedMembers } from "./reference";
+import { extract, declaredFailures, category, memberCount, typedMembers } from "./reference";
 
 // Render the actual build under its Pages subpath, without a running preview.
 const base = "https://guide.test/blood-guide/";
@@ -10,19 +10,26 @@ const tag = "v" + (await Bun.file("generated/.blood-version").text()).trim();
 const { topics } = await Bun.$`blood guide list --json`.json();
 const chapters: string[] = topics.map((topic: { id: string }) => topic.id);
 assert(chapters.length > 0, "Blood returned no topics");
-const { entries, sections, callers, impls, source, errors: errorNames } = await extract(tag.slice(1));
+const { entries, sections, callers, impls, source, raisedBy } = await extract(tag.slice(1));
 for (const name of ["std.Malformed", "std.crypto.AeadError", "std.sys.IoError", "std.io.TooLong"]) {
-    assert(errorNames.has(name), `Missing declared error type: ${name}`);
+    assert(raisedBy.has(name), `Missing declared error type: ${name}`);
 }
-for (const name of errorNames) {
+for (const name of raisedBy.keys()) {
     const declaration = sections.get(name)?.declaration;
     assert(declaration && ["struct", "enum"].includes(declaration.kind), name);
 }
 const exampleFn = entries.find(e => e.kind === "fn")!;
 const sampleErrors = entries.filter(e => ["std.Malformed", "std.NotFound"].includes(e.name));
-assert.deepEqual(errorTypes([...sampleErrors, {
+assert.deepEqual([...declaredFailures([...sampleErrors, {
     ...exampleFn, sig: "pub fn example(f: || -> u8 fails { std.NotFound }) fails { std.Malformed, E }",
-}], source), new Set(["std.Malformed"]));
+}], source).keys()], ["std.Malformed"]);
+assert(raisedBy.get("std.sys.IoError")?.operations.has("std.sys.Fs.read"));
+assert(raisedBy.get("std.sys.IoError")?.functions.has("std.sys.Fs.with_lock"));
+assert(!raisedBy.get("std.sys.IoError")?.functions.has("std.sys.IoError.with_path"));
+assert(raisedBy.get("std.Malformed")?.traitMethods.has("bind.Pack.unpack"));
+for (const name of ["std.Malformed", "std.sys.IoError", "std.io.TooLong"]) {
+    assert(raisedBy.get(name)?.functions.has("std.io.FdLineReader.next_line"));
+}
 const members = entries.flatMap(e => e.members);
 const memberNames = new Set(members.map(m => m.name));
 const fieldProbe = { name: "Example", member_docs: [{ name: "default", ty: "bool", doc: "" }] };
@@ -233,6 +240,12 @@ try {
                     [...row.querySelectorAll("a")].map(a => [a.textContent, a.getAttribute("href")])),
                 layerNav: [...doc.querySelectorAll('aside [data-group="layer"] a')].map(a =>
                     [a.textContent, a.getAttribute("href")]),
+                raiserGroups: [...doc.querySelectorAll(".raised-by section")].map(group => ({
+                    heading: group.querySelector("h3")?.textContent,
+                    links: [...group.querySelectorAll("a")].map(a => [a.textContent, a.getAttribute("href")]),
+                })),
+                raiserNav: !!doc.querySelector('aside a[href="#raised-by"]'),
+                raiserCount: doc.querySelector("#raised-by small")?.textContent,
                 dependentGroups: [...doc.querySelectorAll(".required-by section")].map(group => ({
                     heading: group.querySelector("h3")?.textContent,
                     links: [...group.querySelectorAll("a")].map(a => [a.textContent, a.getAttribute("href")]),
@@ -317,6 +330,15 @@ try {
             heading: label + " " + names.size,
             links: [...names].sort().map(name => [name, "../" + resolver.paths.get(name)]),
         });
+        const raisers = raisedBy.get(section.name);
+        assert.equal(data.raiserNav, !!raisers, id);
+        assert.equal(data.shortcuts.includes("#raised-by"), !!raisers, id);
+        assert.equal(data.raiserCount, raisers ?
+            `(${raisers.functions.size + raisers.operations.size + raisers.traitMethods.size})` : undefined, id);
+        assert.deepEqual(data.raiserGroups, raisers ? [
+            group("Functions", raisers.functions), group("Operations", raisers.operations),
+            group("Trait methods", raisers.traitMethods),
+        ].filter(g => g.links.length) : [], id);
         const dependents = requiredBy.get(section.name);
         assert.equal(data.dependentNav, !!dependents, id);
         assert.equal(data.shortcuts.includes("#group-required-by"), !!dependents, id);
@@ -582,6 +604,19 @@ try {
     await checkCopy('[id="field.at"]', "name", "std.Malformed.at");
     await page.goto(base + "api/std/index.html#Malformed");
     await page.waitForURL(base + "api/std/malformed.html");
+    const raised = page.locator(".raised-by");
+    assert.equal(await raised.getAttribute("open"), null);
+    await page.locator('.section-links a[href="#raised-by"]').click();
+    await raised.getByText("bind.Pack.unpack", { exact: true }).click();
+    await page.waitForURL(base + "api/bind/pack.html#unpack");
+    await page.goto(base + "api/std/sys.ioerror.html#raised-by");
+    const operations = raised.locator("section").filter({ hasText: "Operations" });
+    assert.equal(await operations.locator("a:visible").count(), 10);
+    await operations.getByText("Show all", { exact: false }).click();
+    assert.equal(await operations.locator("a:visible").count(), raisedBy.get("std.sys.IoError")!.operations.size);
+    assert(await raised.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    await operations.getByText("Show less").click();
+    assert.equal(await operations.locator("a:visible").count(), 10);
     await apiSearch.fill("std.sys.Fs.native_fd");
     assert.equal(await options.first().locator("small").textContent(), "Operation");
     await apiSearch.press("Enter");

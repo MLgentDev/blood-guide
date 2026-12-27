@@ -103,10 +103,12 @@ export function parameters(sig: string) {
 
 // Only concrete public types in the callable's own fails clause get pages.
 // Ignore callback effects and generic failures such as "fails E".
-export function errorTypes(entries: Entry[], source: Awaited<ReturnType<typeof sourceIndex>>) {
+type Raisers = { functions: Set<string>; operations: Set<string>; traitMethods: Set<string> };
+
+export function declaredFailures(entries: Entry[], source: Awaited<ReturnType<typeof sourceIndex>>) {
     const types = new Map(entries.filter(e => e.kind === "struct" || e.kind === "enum").map(e => [e.name, e]));
-    const errors = new Set<string>();
-    function inspect(name: string, sig?: string) {
+    const raisedBy = new Map<string, Raisers>();
+    function inspect(group: keyof Raisers, { name, sig }: Entry | Member) {
         if (!sig?.includes("fails")) return;
         const params = parameters(sig);
         if (!params) return;
@@ -114,16 +116,22 @@ export function errorTypes(entries: Entry[], source: Awaited<ReturnType<typeof s
         if (!block) return;
         for (const item of block[1].split(",")) {
             const type = resolveName(source, types, name, item.trim(), true);
-            if (type) errors.add(type);
+            if (!type) continue;
+            const raisers = raisedBy.get(type) ?? {
+                functions: new Set<string>(), operations: new Set<string>(), traitMethods: new Set<string>(),
+            };
+            raisers[group].add(name);
+            raisedBy.set(type, raisers);
         }
     }
     for (const entry of entries) {
-        if (entry.kind === "fn") inspect(entry.name, entry.sig);
+        if (entry.kind === "fn") inspect("functions", entry);
         for (const member of entry.members) {
-            if (member.kind === "operation" || member.kind === "trait-method") inspect(member.name, member.sig);
+            if (member.kind === "operation") inspect("operations", member);
+            if (member.kind === "trait-method") inspect("traitMethods", member);
         }
     }
-    return errors;
+    return raisedBy;
 }
 
 // 'show' needs a package with a source file even for standard library symbols.
@@ -148,8 +156,8 @@ export async function extract(version: string) {
         }
         await addDeclarationDetails(dir, entries);
         const source = await sourceIndex(entries, version);
-        const errors = errorTypes(entries, source);
-        const sections = catalog(entries, errors);
+        const raisedBy = declaredFailures(entries, source);
+        const sections = catalog(entries, new Set(raisedBy.keys()));
         const types = [...sections.values()].filter(s =>
             s.declaration && ["struct", "enum", "refined"].includes(s.declaration.kind)).map(s => s.name);
         const traits = entries.filter(e => e.kind === "trait").map(e => e.name);
@@ -167,7 +175,7 @@ export async function extract(version: string) {
         }
         const callers = await references(types, "types", "fn");
         const impls = await references([...types, ...traits], "impls", "impl");
-        return { entries, sections, callers, impls, source, errors };
+        return { entries, sections, callers, impls, source, raisedBy };
     } finally {
         await rm(dir, { recursive: true, force: true });
     }

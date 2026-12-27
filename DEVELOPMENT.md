@@ -47,7 +47,9 @@ is listed as a method.
 Public structs and enums named in a function, method, service operation or
 trait method's `fails { ... }` clause get dedicated pages. They retain their
 original declaration kind. The generator skips callback parameter effects
-and generic failures such as `fails E`.
+and generic failures such as `fails E`. **Raised by** groups declarations
+by function (including methods), service operation and trait method. A
+declaration appears once under each concrete error it lists.
 
 Public struct fields and enum variants appear under their owner and in search.
 Blood 0.0.25 supplies names, types and comments in `member_docs`, but marks
