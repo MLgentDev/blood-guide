@@ -145,7 +145,8 @@ function sectionPage(section: Section) {
     const implsForPage = implementations.get(section.name);
     const isTrait = kind === "trait";
     const implId = isTrait ? "implementors" : "trait-implementations";
-    const implLabel = isTrait ? "Implementors" : "Trait Implementations";
+    const builtin = kind === "module" && [...builtins].find(([, page]) => page === section.name)?.[0];
+    const implLabel = isTrait ? "Implementors" : "Trait Implementations" + (builtin ? " for " + escape(builtin) : "");
     const usage = usages.get(section.name);
     const related: string[] = [];
     if (implsForPage) related.push(`<a href="#${implId}">${implLabel}</a>`);

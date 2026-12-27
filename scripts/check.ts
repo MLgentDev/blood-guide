@@ -53,6 +53,14 @@ assert(!rendered.includes("<a "), "Unexpected link in API example");
 const probe = (name: string, sig: string) => resolver.signature({ name, sig }).map(link => link.title);
 assert.deepEqual(probe("std.rt.atomic_load_at", "Ordering"), ["std.sync.Ordering"]);
 const implementations = traitImplementations(entries, impls, resolver);
+for (const [type, name] of [
+    ["bool", "std.Eq_for_bool"], ["i32", "std.Eq_for_i32"], ["str", "std.Eq_for_str"],
+    ["buf", "std.Eq_for_buf_T"], ["[T]", "std.Eq_for_slice_T"], ["[T]", "std.SipHash_for_slice_u8"],
+]) {
+    assert(implementations.get(builtins.get(type)!)?.some(entry => entry.name === name), name);
+}
+assert(implementations.get("std.u8")?.every(entry => entry.sig.endsWith(" for u8")));
+assert(!implementations.get("std.slice")?.some(entry => entry.sig.includes(";")));
 const vecImpls = implementations.get("std.Vec")!.map(entry => entry.name);
 assert(vecImpls.includes("std.Eq_for_Vec"));
 assert(vecImpls.includes("std.crypto.Wipe_for_Vec_u8"));
@@ -549,6 +557,11 @@ try {
     assert.equal(await implementors.locator(".more-uses").count(), 0);
     await implementors.locator('a[href="../std/index.html#Iter_u64_for_Range"]').click();
     await page.waitForURL(base + "api/std/index.html#Iter_u64_for_Range");
+    await page.goto(base + "api/std/text.html");
+    await page.locator(".section-links").getByText("Trait Implementations for str").click();
+    await page.waitForURL(base + "api/std/text.html#trait-implementations");
+    await page.locator('.trait-implementations a[href="../std/index.html#Eq_for_str"]').click();
+    await page.waitForURL(base + "api/std/index.html#Eq_for_str");
     await page.goto(base + "api/std/vec.html#push");
     await checkHeaderSearch();
     for (const id of ["trait-implementations", "used-by"]) {

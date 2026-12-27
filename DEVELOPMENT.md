@@ -67,6 +67,11 @@ type immediately after `for` in each signature. For example, `Vec<u8>` appears
 on the `Vec` page with its specialization intact. Each signature links to the
 original declaration.
 
+Blood's caller lookup does not resolve built-in types. For those pages the
+generator matches the outer type after `for` against the built-in type list.
+Both `[T]` and `[u8]` go to `std.slice`. Fixed-size arrays are excluded.
+The `str` and `buf<T>` lists appear on `std.text` and `std.buf` respectively.
+
 Trait pages use the same lookup for **Implementors**. The generator matches
 the trait before `for`, skipping its generic arguments and ignoring bounds.
 Only explicit public implementations appear. Lists longer than ten entries

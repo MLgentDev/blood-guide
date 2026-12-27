@@ -126,7 +126,7 @@ export function crosslinks(sections: Map<string, Section>, source: Awaited<Retur
                 return `<code>${text}</code>`;
             });
     }
-    return { paths, fieldPaths, signature, documentation };
+    return { paths, fieldPaths, signature, documentation, builtins };
 }
 
 // Blood's impl edges also include bounds and method bodies. Match only the
@@ -149,9 +149,18 @@ export function traitImplementations(entries: Entry[], impls: Map<string, Set<st
                 if (char === "<") depth--;
             } while (traitEnd && depth);
         }
+        const pages = new Set<string>();
         for (const { title, start, end } of links.signature(entry)) {
             if (start !== typeStart && end !== traitEnd) continue;
-            if (!impls.get(title)?.has(entry.name)) continue;
+            if (impls.get(title)?.has(entry.name)) pages.add(title);
+        }
+        // Built-ins have no caller target. Match the outer type directly,
+        // distinguishing slices like [u8] from fixed-size arrays like [u8; 4].
+        const type = entry.sig.slice(typeStart).trim();
+        const builtin = /^\[[^;]+\]$/.test(type) ? "[T]" : type.split("<", 1)[0];
+        const page = links.builtins.get(builtin);
+        if (page) pages.add(page);
+        for (const title of pages) {
             const list = index.get(title) ?? [];
             list.push(entry);
             index.set(title, list);
