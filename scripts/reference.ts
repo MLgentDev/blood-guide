@@ -126,6 +126,10 @@ export type Section = {
     members: Entry[];
 };
 
+export function memberCount(section: Section) {
+    return section.children.length + section.members.length + (section.declaration?.members.length ?? 0);
+}
+
 export function shortName(name: string) {
     return name.slice(name.lastIndexOf(".") + 1);
 }
@@ -144,9 +148,11 @@ export function catalog(entries: Entry[]) {
         pages.set(name, page);
         return page;
     }
-    for (const { name } of entries) {
+    for (const { name, kind } of entries) {
         if (!/^[\w]+(?:\.[\w]+)+$/.test(name)) throw new Error(`Invalid qualified symbol: ${name}`);
-        section(name.slice(0, name.lastIndexOf(".")));
+        // Trait methods are nested members, so even a trait with methods
+        // may have no qualified child entries to create its page.
+        section(kind === "trait" ? name : name.slice(0, name.lastIndexOf(".")));
     }
     for (const entry of entries) {
         if (!pages.has(entry.name)) {

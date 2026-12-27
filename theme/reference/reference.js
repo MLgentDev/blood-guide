@@ -229,7 +229,8 @@ document.addEventListener("keydown", event => {
 
 // Older pages used flattened mdBook IDs or nested names such as #Builder.byte.
 const section = document.body.dataset.section;
-if (section && location.hash && !document.getElementById(location.hash.slice(1))) {
+function redirectLegacyFragment() {
+    if (!section || !location.hash || document.getElementById(location.hash.slice(1))) return;
     const id = decodeURIComponent(location.hash.slice(1));
     const match = symbols.find(([name]) => name.startsWith(section + ".") &&
         (name === section + "." + id || name.toLowerCase().replaceAll(".", "") === id));
@@ -237,6 +238,9 @@ if (section && location.hash && !document.getElementById(location.hash.slice(1))
 }
 
 if (section) {
+    redirectLegacyFragment();
+    window.addEventListener("hashchange", redirectLegacyFragment);
+
     const controls = document.createElement("div");
     controls.className = "copy-actions";
     controls.innerHTML = `<span class="copy-icon" aria-hidden="true"></span>

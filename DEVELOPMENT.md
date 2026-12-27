@@ -35,8 +35,10 @@ standard library chapter for mdBook.
 The generator runs `blood map --json --sig std` in a temporary Blood package.
 It includes public declarations in `std/`, including namespaces such as `cli`,
 and reads full signatures and comments with `blood show --json --sig --docs`.
-Qualified names determine the module hierarchy. Types with members get their
-own pages. Groups follow the compiler's declaration kinds. As described in
+Qualified names determine the module hierarchy. Types with members and all public traits
+get their own pages. Trait methods use local anchors such as `std/eq.html#eq`.
+The search index also resolves older module fragments such as
+`std/index.html#Eq.eq`. Groups follow the compiler's declaration kinds. As described in
 `blood guide language`, a function `T.f` with a first parameter of type `T`
 is listed as a method.
 

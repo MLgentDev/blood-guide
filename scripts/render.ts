@@ -2,7 +2,7 @@ import { apiMetadata, writeMetadata } from "./metadata";
 import { builtinTypes, crosslinks, traitImplementations, usedBy, type Usage } from "./crosslinks";
 import { sourceIndex } from "./source";
 import { join } from "node:path";
-import { extract, category, memberAnchor, shortName, type Entry, type Member, type Section } from "./reference";
+import { extract, category, memberAnchor, memberCount, shortName, type Entry, type Member, type Section } from "./reference";
 import { bloodHighlighter } from "./shiki";
 
 const [, , stage, version] = Bun.argv;
@@ -84,7 +84,7 @@ function declaration(entry: Entry) {
 }
 
 function row(section: Section, link: string) {
-    const count = section.children.length + section.members.length + (section.declaration?.members.length ?? 0);
+    const count = memberCount(section);
     return `<div class="row">${link}<span>${count} member${count === 1 ? "" : "s"}</span></div>`;
 }
 

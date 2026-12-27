@@ -3,7 +3,7 @@ import { bloodHighlighter } from "./shiki";
 import { builtinTypes, crosslinks, traitImplementations, usedBy } from "./crosslinks";
 import { sourceIndex } from "./source";
 import { chromium } from "playwright";
-import { extract, category, typedMembers } from "./reference";
+import { extract, category, memberCount, typedMembers } from "./reference";
 
 // Render the actual build under its Pages subpath, without a running preview.
 const base = "https://guide.test/blood-guide/";
@@ -79,6 +79,16 @@ assert.match(resolver.documentation({ name: "std.sys.AtomicFile", doc: "[[commit
 assert.equal(resolver.documentation({ name: "std.Map.get", doc: "[[seek]]" }).includes("<a "), false);
 assert(lines.has("std.Vec.push"), "Missing tagged source for std.Vec.push");
 const references = new Map([...sections.values()].map(s => ["api/" + s.path.slice(0, -5), s]));
+for (const trait of entries.filter(entry => entry.kind === "trait")) {
+    const page = sections.get(trait.name);
+    assert.equal(page?.declaration, trait, trait.name);
+    assert.equal(resolver.paths.get(trait.name), page!.path);
+    for (const method of trait.members) {
+        assert.equal(resolver.paths.get(method.name), page!.path + "#" + method.name.split(".").at(-1));
+    }
+}
+assert.equal(resolver.paths.get("std.hash"), "std/hash.html");
+assert.equal(resolver.paths.get("std.Hash"), "std/hash-trait.html");
 assert.equal(category(entries.find(e => e.name === "std.Vec.push")!, "std.Vec"), "method");
 assert.equal(category(entries.find(e => e.name === "std.Vec.new")!, "std.Vec"), "fn");
 // Exercise the interactive layout on the largest page of each kind and each
@@ -87,7 +97,7 @@ const samples = new Map<string, string>();
 for (const [id, section] of references) {
     const key = section.declaration?.kind ?? section.name.split(".")[0];
     const previous = references.get(samples.get(key) ?? "");
-    if (!previous || section.members.length > previous.members.length) samples.set(key, id);
+    if (!previous || memberCount(section) > memberCount(previous)) samples.set(key, id);
 }
 const pages = [...chapters, "api/index", ...new Set([...samples.values(), "api/std/vec", "api/std/map", "api/std/text", "api/std/i32"])];
 const browser = await chromium.launch();
@@ -475,8 +485,10 @@ try {
     await apiSearch.fill("std.Eq.eq");
     assert.equal(await options.first().locator("small").textContent(), "Trait method");
     await apiSearch.press("Enter");
-    await page.waitForURL(base + "api/std/index.html#Eq.eq");
-    await checkCopy('[id="Eq.eq"]', "signature", members.find(m => m.name === "std.Eq.eq")!.sig!);
+    await page.waitForURL(base + "api/std/eq.html#eq");
+    await checkCopy("#eq", "name", "std.Eq.eq");
+    await checkCopy("#eq", "link", base + "api/std/eq.html#eq");
+    await checkCopy("#eq", "signature", members.find(m => m.name === "std.Eq.eq")!.sig!);
     await apiSearch.fill("std.MmapTable.header");
     assert.deepEqual(await options.locator("small").allTextContents(), ["Method", "Field"]);
     assert.equal(await options.first().getAttribute("href"), base + "api/std/mmaptable.html#header");
@@ -492,7 +504,14 @@ try {
     assert.equal(await page.locator('[id="ListenOptions.field.backlog"] a[title="std.i32"]').textContent(), "i32");
     await page.locator(':target .symbol-heading a[title="std.Option"]').click();
     await page.waitForURL(base + "api/std/option.html");
-    for (const [module, id] of [["index", "Json"], ["text", "next_field"], ["sys.thread", "spawn"]]) {
+    await page.goto(base + "api/std/index.html#Eq.eq");
+    await page.waitForURL(base + "api/std/eq.html#eq");
+    await page.goto(base + "api/std/index.html");
+    await page.evaluate(() => { location.hash = "Json"; });
+    await page.waitForURL(base + "api/std/json-trait.html");
+    const example = "main > .api-example";
+    await checkCopy(example, "example", await page.locator(example + " pre code").first().textContent() ?? "");
+    for (const [module, id] of [["text", "next_field"], ["sys.thread", "spawn"]]) {
         await page.goto(base + `api/std/${module}.html#${id}`);
         assert(await targetHeading.evaluate(el => el.getAnimations().length > 0), "Direct link was not highlighted");
         const selector = "#" + id + " .api-example";
@@ -509,7 +528,7 @@ try {
     assert.equal(await targetHeading.evaluate(el => el.getAnimations().length), 0);
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.locator('#get code a[title="std.Eq"]').first().click();
-    await page.waitForURL(base + "api/std/index.html#Eq");
+    await page.waitForURL(base + "api/std/eq.html");
     await page.goto(base + "api/std/vec.html#push");
     await checkHeaderSearch();
     for (const id of ["trait-implementations", "used-by"]) {
