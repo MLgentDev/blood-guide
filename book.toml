@@ -1,0 +1,7 @@
+[book]
+title = "Blood Guide"
+language = "en"
+src = "generated"
+
+[build]
+create-missing = false
