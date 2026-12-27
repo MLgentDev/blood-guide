@@ -32,6 +32,9 @@ standard library chapter for mdBook.
 
 ## API reference
 
+See the [API reference roadmap](ROADMAP.md) for the next steps toward
+standalone package documentation.
+
 The generator runs `blood map --json --sig std` in a temporary Blood package.
 It includes public declarations in `std/`, including namespaces such as `cli`,
 and reads full signatures and comments with `blood show --json --sig --docs`.
@@ -43,6 +46,12 @@ fragments such as `std/index.html#Eq.eq` and `std/sys.html#FsSys.mkdir`.
 Groups follow the compiler's declaration kinds. As described in
 `blood guide language`, a function `T.f` with a first parameter of type `T`
 is listed as a method.
+
+The generator fetches full declarations in batches with `blood show --json`.
+Constant signatures include the original initializer expression without
+evaluating it. Structs and enums retain their declared `@derive`, `@repr`
+and `@align` attributes in source order. Copying a signature includes these
+details.
 
 Public structs and enums named in a function, method, service operation or
 trait method's `fails { ... }` clause get dedicated pages. They retain their
@@ -70,7 +79,8 @@ within the bundle namespace and checks each layer against the public API.
 Each layer declaration links back to its bundles under **Included in**.
 
 On service pages, **Layers** includes local declarations and links to layers
-from other namespaces. The generator reads the services after the layer
+from other namespaces. A **Default** label identifies the layer named by the
+service's `default` clause when that layer provides the service. The generator reads the services after the layer
 signature's final parameter list and colon, excluding `needs` and `fails`.
 For example, `std.sys.MemFs` appears under both `std.sys.Fs` and
 `std.sys.VolumeSwap`. **Required by** groups public layers and functions

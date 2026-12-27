@@ -75,6 +75,17 @@ article > :last-child { margin-bottom: 0; }
 .copy-icon { display: flex; }
 .copy-icon::before { display: block; height: 20px; }
 .signature > a { font-size: 1.4rem; margin-left: auto; padding-right: 1rem; }
+.default-provider {
+    display: inline-block;
+    padding: .1em .5em;
+    border: 1px solid var(--table-border-color);
+    border-radius: .4em;
+    background: var(--sidebar-bg);
+    color: var(--sidebar-fg);
+    font-size: 1.4rem;
+    font-weight: 400;
+    vertical-align: middle;
+}
 .row { display: flex; justify-content: space-between; gap: 1em; padding-block: .8em; }
 .bundle-layers { width: 100%; table-layout: fixed; margin-top: 1em; }
 .bundle-layers th { text-align: left; }

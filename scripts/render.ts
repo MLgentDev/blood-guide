@@ -12,7 +12,7 @@ const highlighter = await bloodHighlighter(version);
 
 const { builtins, scalars } = builtinTypes(sections, highlighter.isBuiltin);
 const links = crosslinks(sections, source, builtins, highlighter.render);
-const { providers, requiredBy, provides, includedIn } = serviceRelationships(entries, links);
+const { providers, requiredBy, provides, includedIn, defaults } = serviceRelationships(entries, links);
 const implementations = traitImplementations(entries, impls, links);
 const usages = usedBy(sections, callers, links);
 const { lines } = source;
@@ -78,11 +78,13 @@ function nestedMembers(entry: Entry) {
 function declaration(entry: Entry) {
     const line = lines.get(entry.name);
     const source = `https://github.com/anomalyco/blood/blob/v${version}/${entry.file}` + (line ? `#L${line}` : "");
+    const symbols = links.signature(entry);
+    const targets = entry.kind === "const" ? highlighter.codeLinks(entry.sig, symbols) : symbols;
     const bundles = includedIn.get(entry.name);
     const membership = bundles ? `<p class="included-in"><strong>Included in</strong> ${bundles.map(name =>
         `<a href="../${links.paths.get(name)}">${escape(name)}</a>`).join(" · ")}</p>` : "";
     return `<div class="signature">
-        <pre><code class="language-blood">${highlighter.render(entry.sig, links.signature(entry))}</code></pre>
+        <pre><code class="language-blood">${highlighter.render(entry.sig, targets)}</code></pre>
         <a href="${escape(source)}" title="${escape(entry.file)}">Source</a>
     </div>${membership}${links.documentation(entry)}`;
 }
@@ -169,10 +171,12 @@ function sectionPage(section: Section) {
         let itemsNav = "";
         body += `<h2 id="group-${escape(key)}">${label} <small>${items.length}</small></h2>`;
         for (const entry of items) {
+            const badge = key === "layer" && entry.name === defaults.get(section.name)
+                ? ' <span class="default-provider">Default</span>' : "";
             if ("href" in entry) {
                 const link = `<a href="${escape(entry.href)}">${escape(entry.name)}</a>`;
                 itemsNav += `<li class="chapter-item">${link}</li>`;
-                body += `<div class="row layer-provider">${link}</div>`;
+                body += `<div class="row layer-provider">${link}${badge}</div>`;
                 continue;
             }
             const name = escape(shortName(entry.name));
@@ -181,11 +185,11 @@ function sectionPage(section: Section) {
             const link = `<a href="${href}">${name}</a>`;
             itemsNav += `<li class="chapter-item">${link}</li>`;
             if ("path" in entry) {
-                body += row(entry, link);
+                body += row(entry, link + badge);
             } else if (!("members" in entry)) {
                 body += memberDetails(entry, id, false);
             } else {
-                body += `<article id="${name}"><div class="symbol-heading"><h3>${link}</h3></div>${declaration(entry)}${nestedMembers(entry)}</article>`;
+                body += `<article id="${name}"><div class="symbol-heading"><h3>${link}${badge}</h3></div>${declaration(entry)}${nestedMembers(entry)}</article>`;
             }
         }
         nav += sidebarGroup(key, label, items.length, itemsNav);

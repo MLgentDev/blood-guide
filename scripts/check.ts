@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { bloodHighlighter } from "./shiki";
 import { builtinTypes, crosslinks, serviceRelationships, traitImplementations, usedBy } from "./crosslinks";
 import { chromium } from "playwright";
-import { extract, declaredFailures, category, memberCount, typedMembers } from "./reference";
+import { constantSignature, typeAttributes, extract, declaredFailures, category, memberCount, typedMembers } from "./reference";
 
 // Render the actual build under its Pages subpath, without a running preview.
 const base = "https://guide.test/blood-guide/";
@@ -32,6 +32,16 @@ for (const name of ["std.Malformed", "std.sys.IoError", "std.io.TooLong"]) {
 }
 const members = entries.flatMap(e => e.members);
 const memberNames = new Set(members.map(m => m.name));
+assert.equal(constantSignature("pub const V: u64", "/// x = y\nconst V: u64 = size(2);"), "pub const V: u64 = size(2);");
+assert.equal(constantSignature("pub const A: [u8; 2]", "pub const A: [u8; 2] = [\n 1, 2,\n];"),
+    "pub const A: [u8; 2] = [\n 1, 2,\n];");
+assert.throws(() => constantSignature("pub const V: u64", "/// V = 2\npub const V: u64"));
+assert.deepEqual(typeAttributes("/// @align(8)\n@repr(C) @derive(Copy)\n@align(64) pub struct S { priv x: u8 }"),
+    ["@repr(C)", "@derive(Copy)", "@align(64)"]);
+assert.deepEqual(typeAttributes("/// @derive(Copy)\npub enum E { @repr(C) A }"), []);
+assert(entries.filter(e => e.kind === "const").every(e => e.sig.includes(" = ")));
+assert(entries.find(e => e.name === "std.crypto.SipKey")?.sig.includes("@repr(C)"));
+assert(entries.find(e => e.name === "std.sync.CachePadded")?.sig.includes("@align("));
 const fieldProbe = { name: "Example", member_docs: [{ name: "default", ty: "bool", doc: "" }] };
 assert.throws(() => typedMembers({ ...fieldProbe, text: "Members unavailable" }, "struct"));
 assert.throws(() => typedMembers({ ...fieldProbe, text: "\nMembers:\n  other: bool" }, "struct"));
@@ -69,7 +79,10 @@ assert.equal(rendered.match(/class="language-blood"/g)?.length, 3);
 assert(!rendered.includes("<a "), "Unexpected link in API example");
 const probe = (name: string, sig: string) => resolver.signature({ name, sig }).map(link => link.title);
 assert.deepEqual(probe("std.rt.atomic_load_at", "Ordering"), ["std.sync.Ordering"]);
-const { providers, requiredBy, provides } = serviceRelationships(entries, resolver);
+const { providers, requiredBy, provides, defaults } = serviceRelationships(entries, resolver);
+assert.equal(defaults.get("std.sys.Clock"), "std.sys.Clock.Live");
+assert.equal(defaults.get("std.sys.Fs"), "std.sys.SystemFs");
+assert.equal(defaults.size, entries.filter(e => e.kind === "service" && e.sig.includes(" default ")).length);
 const providerNames = (service: string) => providers.get(service)?.map(layer => layer.name) ?? [];
 assert.deepEqual(providerNames("std.sys.Fs"), ["std.sys.MemFs", "std.sys.SimFs", "std.sys.SystemFs"]);
 assert(providerNames("std.sys.VolumeSwap").includes("std.sys.MemFs"));
@@ -231,6 +244,8 @@ try {
             return {
                 title: doc.querySelector("main h1")?.textContent,
                 shortcuts: [...doc.querySelectorAll(".section-links a")].map(a => a.getAttribute("href")),
+                defaultProviders: [...doc.querySelectorAll("main .default-provider")].map(badge =>
+                    badge.previousElementSibling?.getAttribute("href")),
                 layerLinks: [...doc.querySelectorAll(".layer-provider a")].map(a =>
                     [a.textContent, a.getAttribute("href")]),
                 memberships: [...doc.querySelectorAll(".included-in")].map(el => ({
@@ -292,6 +307,10 @@ try {
             assert(data.links.includes("../../language.html#types--ownership"));
             assert(data.anchors.includes("std" + scalar));
         } else assert(data.title?.includes(section.name), `Unexpected reference page: ${id}`);
+        const provider = defaults.get(section.name);
+        const defaultPath = provider && resolver.paths.get(provider)!;
+        const href = defaultPath?.startsWith(section.path + "#") ? defaultPath.slice(section.path.length) : "../" + defaultPath;
+        assert.deepEqual(data.defaultProviders, provider ? [href] : [], id);
         const external = (providers.get(section.name) ?? []).map(layer => [layer.name, layer.href]);
         assert.deepEqual(data.layerLinks, external, id);
         const local = [
@@ -624,6 +643,14 @@ try {
     await checkCopy("main > .symbol-heading", "link", base + "api/std/vec.html");
     const receiver = page.locator('#push code a[title="std.Vec"]');
     assert.equal(await receiver.textContent(), "std.Vec");
+    await page.goto(base + "api/std/json.html#MAX_DEPTH");
+    await checkCopy("#MAX_DEPTH", "signature", entries.find(e => e.name === "std.json.MAX_DEPTH")!.sig);
+    await page.goto(base + "api/std/crypto.sipkey.html");
+    await checkCopy("main > .symbol-heading", "signature", entries.find(e => e.name === "std.crypto.SipKey")!.sig);
+    await page.goto(base + "api/std/sys.clock.html#group-layer");
+    assert(await page.locator("#Live .default-provider").isVisible());
+    await page.locator('#Live .symbol-heading a[href="#Live"]').click();
+    await checkCopy("#Live", "name", "std.sys.Clock.Live");
     await apiSearch.fill("AeadError.InputTooLong");
     assert.equal(await options.first().locator("small").textContent(), "Variant");
     await apiSearch.press("Enter");

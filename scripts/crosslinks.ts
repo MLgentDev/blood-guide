@@ -189,6 +189,16 @@ export function serviceRelationships(entries: Entry[], links: ReturnType<typeof 
             providers.set(title, layers);
         }
     }
+    // Resolve the explicit default in the service's namespace, then verify
+    // that the selected layer actually provides that service.
+    const defaults = new Map<string, string>();
+    for (const service of entries) {
+        if (service.kind !== "service") continue;
+        const marker = /\bdefault\s+/.exec(service.sig);
+        if (!marker) continue;
+        const layer = links.signature(service).find(link => link.start === marker.index + marker[0].length);
+        if (layer && provides.get(layer.title)?.includes(service.name)) defaults.set(service.name, layer.title);
+    }
     const includedIn = new Map<string, string[]>();
     for (const bundle of entries) {
         for (const name of bundle.bundleLayers ?? []) {
@@ -197,7 +207,7 @@ export function serviceRelationships(entries: Entry[], links: ReturnType<typeof 
             includedIn.set(name, bundles);
         }
     }
-    return { providers, requiredBy, provides, includedIn };
+    return { providers, requiredBy, provides, includedIn, defaults };
 }
 
 export type Usage = { parameters: Set<string>; returns: Set<string> };

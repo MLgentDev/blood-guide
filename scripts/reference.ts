@@ -51,18 +51,45 @@ async function signatures(dir: string, names: string[]) {
     return entries;
 }
 
-// member_docs omits undocumented functions and includes private ones. Discover
-// names in the owner's declaration, then ask Blood for each actual signature.
+// The full declaration can include documentation containing "=" and multi-line
+// initializers. Keep the expression as written, including any final semicolon.
+export function constantSignature(sig: string, text: string) {
+    const declaration = /^(?:pub )?const [^=\n]+?\s*=\s*/m.exec(text);
+    if (!declaration) throw new Error(`Missing constant initializer: ${sig}`);
+    const value = text.slice(declaration.index + declaration[0].length).trim();
+    if (!value) throw new Error(`Empty constant initializer: ${sig}`);
+    return sig + " = " + value;
+}
+
+// Several attributes can share a line, including the declaration's first line.
+// Only read the declaration prefix, never examples in comments or field attributes.
+export function typeAttributes(text: string) {
+    const prefix = text.replace(/^\s*\/\/.*$/gm, "").split(/\b(?:struct|enum)\s+/, 1)[0];
+    return prefix.match(/@(?:derive|repr|align)\([^()]*\)/g) ?? [];
+}
+
 async function addDeclarationDetails(dir: string, entries: Entry[]) {
-    const owners = new Map(entries.filter(e => ["service", "trait", "bundle"].includes(e.kind)).map(e => [e.name, e]));
+    const owners = new Map(entries.filter(e => ["service", "trait", "bundle", "const", "struct", "enum"].includes(e.kind)).map(e => [e.name, e]));
     if (!owners.size) return;
-    const result = await Bun.$`blood show --json ${[...owners.keys()]}`.cwd(dir).json();
-    const items: { name: string; text: string }[] = result.items ?? [result];
-    const declarations = new Map(items.map(item => [item.name, item.text]));
+    const declarations = new Map<string, string>();
+    const names = [...owners.keys()];
+    for (let i = 0; i < names.length; i += 500) {
+        const batch = names.slice(i, i + 500);
+        const result = await Bun.$`blood show --json ${batch}`.cwd(dir).json();
+        for (const item of result.items ?? [result]) declarations.set(item.name, item.text);
+    }
     const functions = new Map<string, Entry>();
     for (const owner of owners.values()) {
         const text = declarations.get(owner.name);
         if (!text) throw new Error(`Missing declaration: ${owner.name}`);
+        if (owner.kind === "struct" || owner.kind === "enum") {
+            owner.sig = [...typeAttributes(text), owner.sig].join("\n");
+            continue;
+        }
+        if (owner.kind === "const") {
+            owner.sig = constantSignature(owner.sig, text);
+            continue;
+        }
         if (owner.kind === "bundle") {
             // Blood's short signature omits the layer list. Keep declaration order.
             const body = text.match(/^pub (?:layer|bundle) [\w.]+\s*=\s*\{([^}]*)\}/m)?.[1];
