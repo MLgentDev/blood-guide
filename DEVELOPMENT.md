@@ -156,6 +156,12 @@ mdBook styles, fonts and font licenses into the reference.
 `bun.lock`. The mdBook preprocessor and API renderer share Shiki to highlight Blood code
 at build time. Readers need no external scripts or downloads for highlighting.
 
+The API renderer writes unambiguous symbol paths and upstream `@prelude`
+aliases to `.cache/guide-links.json`. The mdBook preprocessor uses this index
+to link inline code and fenced Blood examples. It preserves escaped names
+such as `std.r#test.TempDir` and skips headings, existing Markdown links,
+comments, strings and other fenced languages. No browser lookup is needed.
+
 The first build for each Blood version downloads the
 [upstream TextMate grammar](https://github.com/anomalyco/blood/blob/dev/editors/textmate/blood.tmLanguage.json)
 from the matching release tag and caches it in `.cache/blood/<version>/`.

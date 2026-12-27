@@ -349,6 +349,13 @@ for (const section of sections.values()) {
 for (const entry of entries) {
     for (const member of entry.members) addSymbol(member.name, member.kind);
 }
+// Keep the build-only guide index separate from the browser search script.
+// A field and a method can share the same spelling.
+const guidePaths = [...links.paths].filter(([name, path]) =>
+    name.includes(".") && (!links.fieldPaths.has(name) || links.fieldPaths.get(name) === path));
+await Bun.write(join(stage, "guide-links.json"), JSON.stringify({
+    paths: guidePaths, prelude: [...source.prelude],
+}));
 highlighter.dispose();
 await writeMetadata(stage);
 await Bun.write(join(out, "reference.css"), Bun.file("theme/reference/reference.css"));

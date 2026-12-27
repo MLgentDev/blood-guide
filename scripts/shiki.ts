@@ -35,6 +35,17 @@ export async function bloodHighlighter(version: string) {
             return tokens[0][0]?.explanation?.some(part =>
                 part.scopes.some(scope => scope.scopeName === "support.type.primitive.blood")) ?? false;
         },
+        // Use the upstream grammar to exclude comments and string literals.
+        codeLinks(code: string, links: CodeLink[]) {
+            if (!highlighter || !links.length) return [];
+            const { tokens } = highlighter.codeToTokens(code, {
+                lang: "blood", theme: "github-light", includeExplanation: "scopeName",
+            });
+            const excluded = tokens.flat().filter(token => token.explanation?.some(part =>
+                part.scopes.some(scope => /^(comment|string)\./.test(scope.scopeName))));
+            return links.filter(link => !excluded.some(token =>
+                token.offset < link.end && token.offset + token.content.length > link.start));
+        },
         render(code: string, links: CodeLink[] = []) {
             if (!highlighter) return Bun.escapeHTML(code);
             const html = highlighter.codeToHtml(code, {

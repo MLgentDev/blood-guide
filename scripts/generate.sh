@@ -94,6 +94,7 @@ printf '\n[Third-party notices](THIRD-PARTY-NOTICES.md)\n' >> "$stage/SUMMARY.md
 rm -rf -- generated/api
 mv "$stage/api" generated/api
 mv "$stage/sitemap.xml" generated/
+mv "$stage/guide-links.json" .cache/
 cp theme/preview.png generated/
 rm -f -- generated/*.md
 mv "$stage"/*.md generated/

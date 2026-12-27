@@ -97,12 +97,6 @@ footer { margin-top: 3em; }
 }
 .row span { flex-shrink: 0; }
 .row a, article h3, main h1 { overflow-wrap: anywhere; }
-.content code a {
-    text-decoration: underline dotted;
-    text-underline-offset: .2em;
-}
-.content code a:hover, .content code a:focus-visible { text-decoration-style: solid; }
-
 .symbol-heading, .copy-actions {
     display: flex;
     align-items: center;

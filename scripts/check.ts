@@ -218,6 +218,7 @@ try {
     });
     const referenceLayout = new Map<number, Awaited<ReturnType<typeof layout>>>();
     let examples = 0;
+    let guideLinks = 0;
     let signatures = 0;
     // Parse in Chromium without loading the complete search index and fonts
     // again for each of the hundreds of individual reference pages.
@@ -447,6 +448,22 @@ try {
             const expected = [...md.matchAll(/^(?:`{3,}|~{3,})blood *\n([\s\S]*?)^(?:`{3,}|~{3,}) *$/gm)].map(m => m[1]);
             assert.deepEqual(await code.allTextContents(), expected, `Code changed in ${id}`);
             examples += expected.length;
+            const references = await main.locator("code a").evaluateAll(nodes => nodes.map(a => ({
+                name: a.getAttribute("title"), path: a.getAttribute("href"), text: a.textContent,
+                excluded: !!a.closest("h1,h2,h3,h4,h5,h6,pre code:not(.language-blood)"),
+            })));
+            for (const { name, path, text, excluded } of references) {
+                assert(name && text && !excluded, `Unexpected guide link in ${id}: ${text}`);
+                const [first, ...rest] = text.replaceAll("r#", "").split(".");
+                assert.equal(name, [source.prelude.get(first) ?? first, ...rest].join("."));
+                assert.equal(path, "api/" + resolver.paths.get(name), `Wrong destination in ${id}: ${text}`);
+            }
+            guideLinks += references.length;
+            if (id === "ownership") {
+                const inline = await main.locator("code").allTextContents();
+                assert(inline.includes("blood map --sig std.text.split_views"));
+                assert(inline.includes("Vec.drain_with(move v) { move x => ... }"));
+            }
         }
         const highlighted = await code.evaluateAll(nodes => nodes.every(node => node.querySelector("span[style]")));
         assert(highlighted, `Missing highlighting in ${id}`);
@@ -492,6 +509,24 @@ try {
         const ids = anchors.get(target === base ? base + "index.html" : target);
         assert(ids && (!hash || ids.has(decodeURIComponent(hash))), `Broken link in ${source}: ${href}`);
     }
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: new URL(base).origin });
+    await page.goto(base + "testing.html");
+    const escaped = page.locator('main code a[title="std.test.TempDir"]').first();
+    assert.equal(await escaped.textContent(), "std.r#test.TempDir");
+    await escaped.click();
+    await page.waitForURL(base + "api/std/test.tempdir.html");
+    await page.goto(base + "language.html");
+    assert(await page.locator('main p code a[title="std.Vec"]').count());
+    assert.equal(await page.locator('main pre code a[title="std.Vec"]').count(), 0, "Linked a comment");
+    await page.goto(base + "std.html");
+    const exampleLink = page.locator('main pre a[title="std.sys.Fs.read_text"]').first();
+    const exampleBlock = page.locator('main pre:has(a[title="std.sys.Fs.read_text"])').first();
+    const copiedCode = await exampleBlock.locator("code").textContent();
+    await exampleBlock.hover();
+    await exampleBlock.locator(".clip-button").click();
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), copiedCode);
+    await exampleLink.click();
+    await page.waitForURL(base + "api/std/sys.fs.html#read_text");
     await page.goto(base);
     const search = page.locator("#mdbook-searchbar");
     async function checkHeaderSearch() {
@@ -568,7 +603,6 @@ try {
     await apiSearch.fill("std.Vec.push");
     await options.first().click();
     await page.waitForURL(base + "api/std/vec.html#push");
-    await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: new URL(base).origin });
     async function checkCopy(selector: string, value: string, expected: string) {
         const group = page.locator(selector);
         const example = value === "example";
@@ -882,7 +916,7 @@ try {
     await checkCopy("main > .symbol-heading", "name", "std.Vec");
     await checkCopy("#push", "link", vec + "#push");
     assert.deepEqual(errors, []);
-    console.log(`Checked ${chapters.length} chapters, ${examples} examples, ${signatures} API signatures, ${members.length} members, ${lines.size} source locations, ${links.size} internal links, ${sitemap.length} sitemap URLs and search.`);
+    console.log(`Checked ${chapters.length} chapters, ${examples} examples, ${guideLinks} guide-to-API links, ${signatures} API signatures, ${members.length} members, ${lines.size} source locations, ${links.size} internal links, ${sitemap.length} sitemap URLs and search.`);
 } finally {
     await browser.close();
 }
