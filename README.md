@@ -48,7 +48,7 @@ It extracts each chapter from `blood guide <topic> --json` and formats the
 plain-text overview and standard library reference for mdBook.
 
 Open [Standard Library](http://localhost:3000/api/index.html) in the preview
-to browse `std.Vec`, `std.Map` and `std.text`. The reference has its own sidebar
+to browse modules and types. The reference has its own sidebar
 and symbol search. Try `std.Vec.push` or `split`. The Guide link returns to
 mdBook, where search and the print view cover the guide chapters.
 
@@ -57,9 +57,13 @@ for Auto (follow your system), or the moon for Dark. Both dark modes use
 mdBook’s Coal palette. The build uses `mdbook init --theme` to copy the installed
 mdBook styles, fonts and font licenses into the reference.
 
-The generator creates a temporary Blood package, discovers
-public symbols with `blood map --sig`, then retrieves signatures and comments
-with `blood show --sig --docs`. Both commands use the installed compiler.
+The generator runs `blood map --json --sig std` in a temporary Blood package.
+It includes public declarations in `std/`, including namespaces such as `cli`,
+and reads full signatures and comments with `blood show --json --sig --docs`.
+Qualified names determine the module hierarchy. Types with members get their
+own pages. Groups follow the compiler's declaration kinds. As described in
+`blood guide language`, a function `T.f` with a first parameter of type `T`
+is listed as a method.
 Each entry links to its source file in the corresponding Blood release.
 When upstream provides no comment, the entry shows just the signature and link.
 Bun renders the reference as static HTML in `generated/api/`. mdBook copies it

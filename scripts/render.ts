@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { extract, pages, belongsTo, pagePath, type Entry } from "./reference";
+import { extract, catalog, category, shortName, type Entry, type Section } from "./reference";
 import { bloodHighlighter } from "./shiki";
 
 const [, , stage, version] = Bun.argv;
@@ -8,24 +8,24 @@ const escape = Bun.escapeHTML;
 const entries = await extract();
 const highlighter = await bloodHighlighter(version);
 
-const sections = pages.map(name => {
-    const symbols = entries.filter(entry => belongsTo(entry.name, name));
-    if (!symbols.length) throw new Error(`No public symbols found for ${name}`);
-    const declaration = symbols.find(entry => entry.name === name);
-    return { name, path: pagePath(name), symbols, declaration };
-});
-type Section = typeof sections[number];
-
-function shortName(section: Section, entry: Entry) {
-    return entry.name.slice(section.name.length + 1);
-}
+const sections = catalog(entries);
+const kinds = new Map([
+    ["module", ["Module", "Modules"]], ["struct", ["Struct", "Structs"]],
+    ["enum", ["Enum", "Enums"]], ["refined", ["Refined type", "Refined types"]],
+    ["trait", ["Trait", "Traits"]], ["service", ["Service", "Services"]],
+    ["layer", ["Layer", "Layers"]], ["bundle", ["Bundle", "Bundles"]],
+    ["const", ["Constant", "Constants"]], ["fn", ["Function", "Functions"]],
+    ["method", ["Method", "Methods"]], ["impl", ["Implementation", "Implementations"]],
+]);
 
 function groupEntries(section: Section) {
-    const members = section.symbols.filter(e => e !== section.declaration);
-    return [
-        { label: "Types", members: members.filter(e => e.kind !== "fn") },
-        { label: "Functions", members: members.filter(e => e.kind === "fn") },
-    ].filter(group => group.members.length);
+    const groups = new Map<string, (Entry | Section)[]>([...kinds.keys()].map(kind => [kind, []]));
+    for (const item of [...section.children, ...section.members]) {
+        const kind = "path" in item ? item.declaration?.kind ?? "module" : category(item, section.name);
+        if (!groups.has(kind)) groups.set(kind, []);
+        groups.get(kind)!.push(item);
+    }
+    return [...groups].filter(([, items]) => items.length);
 }
 
 function documentation(entry: Entry) {
@@ -41,22 +41,40 @@ function declaration(entry: Entry) {
     </div>${documentation(entry)}`;
 }
 
+function row(section: Section, link: string) {
+    const count = section.children.length + section.members.length;
+    return `<div class="row">${link}<span>${count} member${count === 1 ? "" : "s"}</span></div>`;
+}
+
 function sectionPage(section: Section) {
     const title = escape(section.name);
-    let nav = `<li class="part-title"><a href="../index.html">← Standard Library</a></li>
-        <li class="chapter-item"><a class="active" href="#top">${title}</a></li>`;
-    let body = `<h1 id="${title.toLowerCase().replaceAll(".", "")}"><span>${section.declaration ? "Struct" : "Module"}</span> ${title}</h1>`;
+    const parent = sections.get(section.name.split(".").slice(0, -1).join("."));
+    const kind = section.declaration?.kind ?? "module";
+    let nav = '<li class="part-title"><a href="../index.html">← Standard Library</a></li>';
+    if (parent) nav += `<li class="chapter-item"><a href="../${parent.path}">← ${escape(parent.name)}</a></li>`;
+    nav += `<li class="chapter-item"><a class="active" href="#top">${title}</a></li>`;
+    let body = `<h1 id="${title.toLowerCase().replaceAll(".", "")}"><span>${escape(kinds.get(kind)?.[0] ?? kind)}</span> ${title}</h1>`;
     if (section.declaration) body += declaration(section.declaration);
-    for (const { label, members } of groupEntries(section)) {
+    const groups = groupEntries(section);
+    if (groups.length > 1) {
+        const links = groups.map(([key]) =>
+            `<a href="#group-${escape(key)}">${escape(kinds.get(key)?.[1] ?? key)}</a>`);
+        body += `<p>${links.join(" · ")}</p>`;
+    }
+    for (const [key, items] of groups) {
+        const label = escape(kinds.get(key)?.[1] ?? key);
         nav += `<li class="part-title">${label}</li>`;
-        body += `<h2>${label} <small>${members.length}</small></h2>`;
-        for (const entry of members) {
-            const name = escape(shortName(section, entry));
-            nav += `<li class="chapter-item"><a href="#${name}">${name}</a></li>`;
-            // Retain links to the old mdBook headings as well as the short anchors.
-            const oldId = escape(entry.name.toLowerCase().replaceAll(".", ""));
-            body += `<article id="${name}"><h3 id="${oldId}"><a href="#${name}">${name}</a></h3>
-                ${declaration(entry)}</article>`;
+        body += `<h2 id="group-${escape(key)}">${label} <small>${items.length}</small></h2>`;
+        for (const entry of items) {
+            const name = escape(shortName(entry.name));
+            const href = "path" in entry ? "../" + entry.path : "#" + name;
+            const link = `<a href="${href}">${name}</a>`;
+            nav += `<li class="chapter-item">${link}</li>`;
+            if ("path" in entry) {
+                body += row(entry, link);
+            } else {
+                body += `<article id="${name}"><h3>${link}</h3>${declaration(entry)}</article>`;
+            }
         }
     }
     return { nav, body };
@@ -65,16 +83,22 @@ function sectionPage(section: Section) {
 function indexPage() {
     let nav = '<li class="part-title"><a href="#top">Standard Library</a></li>';
     let body = `<h1>Standard Library</h1>
-        <p>Selected public APIs from Blood ${escape(version)}. See the <a href="../std.html">Blood Std guide</a> for a quick reference.</p>`;
-    for (const label of ["Structs", "Modules"]) {
-        const group = sections.filter(s => Boolean(s.declaration) === (label === "Structs"));
+        <p>${entries.length} public symbols from Blood ${escape(version)}. See the <a href="../std.html">Blood Std guide</a> for a quick reference.</p>`;
+    const modules = [...sections.values()].filter(s => !s.declaration);
+    const roots = modules.filter(s => !s.name.includes("."));
+    roots.sort((a, b) => Number(b.name === "std") - Number(a.name === "std"));
+    const groups = new Map([
+        ["Top-level modules", roots],
+        ["Submodules", modules.filter(s => s.name.includes("."))],
+    ]);
+    for (const [label, group] of groups) {
         if (!group.length) continue;
         nav += `<li class="part-title">${label}</li>`;
         body += `<h2>${label}</h2>`;
         for (const section of group) {
             const link = `<a href="${section.path}">${escape(section.name)}</a>`;
             nav += `<li class="chapter-item">${link}</li>`;
-            body += `<div class="row">${link}<span>${section.symbols.length} entries</span></div>`;
+            body += row(section, link);
         }
     }
     return { nav, body };
@@ -99,7 +123,7 @@ async function writePage(section?: Section) {
 <link rel="stylesheet" href="${root}navigation.css">
 <script src="${root}reference.js" defer></script>
 </head>
-<body>
+<body data-section="${section?.name ?? ""}">
 <header data-root="${root}../" data-version="v${escape(version)}">
     <a href="${root}../index.html">Guide</a>
     <a href="${root}index.html">Standard Library</a>
@@ -126,14 +150,15 @@ async function writePage(section?: Section) {
 </body></html>\n`);
 }
 
-const search = sections.flatMap(section => section.symbols.map(entry => {
-    const id = shortName(section, entry);
-    return [entry.name, section.path + (id ? "#" + id : "")];
-}));
+const search: string[][] = [];
 await writePage();
-for (const section of sections) await writePage(section);
+for (const section of sections.values()) {
+    search.push([section.name, section.path]);
+    for (const entry of section.members) search.push([entry.name, section.path + "#" + shortName(entry.name)]);
+    await writePage(section);
+}
 highlighter.dispose();
 await Bun.write(join(out, "reference.css"), Bun.file("theme/reference/reference.css"));
 const script = await Bun.file("theme/reference/reference.js").text();
 await Bun.write(join(out, "reference.js"), `const symbols = ${JSON.stringify(search)};\n${script}`);
-console.log(`Rendered ${entries.length} standard library entries on ${sections.length} pages.`);
+console.log(`Rendered ${entries.length} standard library entries on ${sections.size} pages.`);

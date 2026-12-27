@@ -78,3 +78,5 @@ footer { margin-top: 3em; }
     .layout { display: block; }
     article { break-inside: avoid; }
 }
+.row span { flex-shrink: 0; }
+.row a, article h3, main h1 { overflow-wrap: anywhere; }

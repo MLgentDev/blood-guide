@@ -2,18 +2,8 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-export const pages = ["std.Vec", "std.Map", "std.text"];
-
-export function pagePath(root: string) {
-    return "std/" + root.slice(4).toLowerCase() + ".html";
-}
-
-type SymbolInfo = { name: string; visibility: string; kind: string };
+type SymbolInfo = { name: string; visibility: string; file: string; kind: string };
 export type Entry = { name: string; kind: string; sig: string; file: string; doc: string };
-
-export function belongsTo(name: string, root: string) {
-    return name === root || name.startsWith(root + ".");
-}
 
 // Both commands read the installed standard library. 'show' needs a package
 // containing a source file, even when looking up only standard library symbols.
@@ -22,21 +12,23 @@ export async function extract(): Promise<Entry[]> {
     try {
         await writeFile(join(dir, "package.blood"), 'Package { name: "reference" }\n');
         await writeFile(join(dir, "reference.blood"), "namespace reference\n");
-        const { sigs }: { sigs: SymbolInfo[] } = await Bun.$`blood map --json --sig ${pages}`.cwd(dir).json();
-        const kinds = new Map(sigs.map(s => [s.name, s.kind]));
-        const names = sigs.filter(s =>
-            s.visibility === "pub" && pages.some(root => belongsTo(s.name, root))
-        ).map(s => s.name).sort();
+        const result = await Bun.$`blood map --json --sig std`.cwd(dir).json();
+        if (result.skipped || result.truncated) throw new Error("Incomplete Blood standard library map");
+        const symbols: SymbolInfo[] = result.sigs.filter((s: SymbolInfo) =>
+            s.visibility === "pub" && s.file.startsWith("std/"));
+        const kinds = new Map(symbols.map(s => [s.name, s.kind]));
+        if (!kinds.size || kinds.size !== symbols.length) throw new Error("Empty or ambiguous Blood standard library map");
+        const names = [...kinds.keys()].sort();
 
         const entries: Entry[] = [];
-        for (let i = 0; i < names.length; i += 250) {
-            const batch = names.slice(i, i + 250);
+        for (let i = 0; i < names.length; i += 500) {
+            const batch = names.slice(i, i + 500);
             const result = await Bun.$`blood show --json --sig --docs ${batch}`.cwd(dir).json();
             const items: Entry[] = result.items ?? [result];
             const byName = new Map(items.map(item => [item.name, item]));
             for (const name of batch) {
                 const entry = byName.get(name);
-                if (!entry?.sig || !entry.file) throw new Error(`Incomplete Blood entry: ${name}`);
+                if (!entry?.sig || !entry.file?.startsWith("std/")) throw new Error(`Incomplete Blood entry: ${name}`);
                 entries.push({ ...entry, kind: kinds.get(name)! });
             }
         }
@@ -44,4 +36,63 @@ export async function extract(): Promise<Entry[]> {
     } finally {
         await rm(dir, { recursive: true, force: true });
     }
+}
+
+export type Section = {
+    name: string;
+    path: string;
+    declaration?: Entry;
+    children: Section[];
+    members: Entry[];
+};
+
+export function shortName(name: string) {
+    return name.slice(name.lastIndexOf(".") + 1);
+}
+
+// Qualified names describe the public hierarchy. A source folder can contain
+// declarations for several namespaces and extensions to unrelated types.
+export function catalog(entries: Entry[]) {
+    const declarations = new Map(entries.map(entry => [entry.name, entry]));
+    const pages = new Map<string, Section>();
+    function section(name: string): Section {
+        const existing = pages.get(name);
+        if (existing) return existing;
+        const page: Section = { name, path: "", declaration: declarations.get(name), children: [], members: [] };
+        const dot = name.lastIndexOf(".");
+        if (dot >= 0) section(name.slice(0, dot)).children.push(page);
+        pages.set(name, page);
+        return page;
+    }
+    for (const { name } of entries) {
+        if (!/^[\w]+(?:\.[\w]+)+$/.test(name)) throw new Error(`Invalid qualified symbol: ${name}`);
+        section(name.slice(0, name.lastIndexOf(".")));
+    }
+    for (const entry of entries) {
+        if (!pages.has(entry.name)) {
+            pages.get(entry.name.slice(0, entry.name.lastIndexOf(".")))!.members.push(entry);
+        }
+    }
+
+    // Reserve lowercase URLs for namespaces where names differ only by case
+    // (e.g. std.log and std.Log). Keep existing std/vec.html and std/map.html.
+    const paths = new Set<string>();
+    const ordered = [...pages.values()].sort((a, b) => Number(!!a.declaration) - Number(!!b.declaration));
+    for (const page of ordered) {
+        const [root, ...parts] = page.name.toLowerCase().split(".");
+        const stem = root + "/" + (parts.join(".") || "index");
+        page.path = stem + ".html";
+        if (paths.has(page.path)) page.path = stem + "-" + (page.declaration?.kind ?? "module") + ".html";
+        if (paths.has(page.path)) throw new Error(`Duplicate API path: ${page.path}`);
+        paths.add(page.path);
+    }
+    return pages;
+}
+
+// Blood's language guide defines T.f as a method when its first argument is T.
+// The CLI reports both methods and associated functions as "fn".
+export function category(entry: Entry, owner: string) {
+    if (entry.kind !== "fn") return entry.kind;
+    const first = entry.sig.match(/\(\s*(?:(?:mut|move)\s+)?\w+\s*:\s*([\w.]+)/)?.[1];
+    return first && (first === owner || first === shortName(owner)) ? "method" : "fn";
 }

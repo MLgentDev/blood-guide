@@ -65,3 +65,12 @@ function markLocation() {
 }
 window.addEventListener("hashchange", markLocation);
 markLocation();
+
+// Older pages used flattened mdBook IDs or nested names such as #Builder.byte.
+const section = document.body.dataset.section;
+if (section && location.hash && !document.getElementById(location.hash.slice(1))) {
+    const id = decodeURIComponent(location.hash.slice(1));
+    const match = symbols.find(([name]) => name.startsWith(section + ".") &&
+        (name === section + "." + id || name.toLowerCase().replaceAll(".", "") === id));
+    if (match) location.replace(new URL(match[1], root));
+}

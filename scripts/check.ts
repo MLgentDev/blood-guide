@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
-import { extract, belongsTo, pagePath, pages as roots } from "./reference";
+import { extract, catalog, category } from "./reference";
 
 // Render the actual build under its Pages subpath, without a running preview.
 const base = "https://guide.test/blood-guide/";
@@ -9,8 +9,19 @@ const { topics } = await Bun.$`blood guide list --json`.json();
 const chapters: string[] = topics.map((topic: { id: string }) => topic.id);
 assert(chapters.length > 0, "Blood returned no topics");
 const entries = await extract();
-const references = new Map(roots.map(root => ["api/" + pagePath(root).slice(0, -5), root]));
-const pages = [...chapters, "api/index", ...references.keys()];
+const sections = catalog(entries);
+const references = new Map([...sections.values()].map(s => ["api/" + s.path.slice(0, -5), s]));
+assert.equal(category(entries.find(e => e.name === "std.Vec.push")!, "std.Vec"), "method");
+assert.equal(category(entries.find(e => e.name === "std.Vec.new")!, "std.Vec"), "fn");
+// Exercise the interactive layout on the largest page of each kind and each
+// top-level namespace. Check the static contents of every page below.
+const samples = new Map<string, string>();
+for (const [id, section] of references) {
+    const key = section.declaration?.kind ?? section.name.split(".")[0];
+    const previous = references.get(samples.get(key) ?? "");
+    if (!previous || section.members.length > previous.members.length) samples.set(key, id);
+}
+const pages = [...chapters, "api/index", ...new Set([...samples.values(), "api/std/vec", "api/std/map", "api/std/text"])];
 const browser = await chromium.launch();
 try {
     const page = await browser.newPage({ viewport: { width: 1440, height: 844 }, colorScheme: "light" });
@@ -54,6 +65,35 @@ try {
     const referenceLayout = new Map<number, Awaited<ReturnType<typeof layout>>>();
     let examples = 0;
     let signatures = 0;
+    // Parse in Chromium without loading the complete search index and fonts
+    // again for each of the hundreds of individual reference pages.
+    for (const [id, section] of references) {
+        const url = base + id + ".html";
+        const html = await Bun.file("book/" + id + ".html").text();
+        const data = await page.evaluate(source => {
+            const doc = new DOMParser().parseFromString(source, "text/html");
+            const code = [...doc.querySelectorAll(".signature code.language-blood")];
+            return {
+                title: doc.querySelector("main h1")?.textContent,
+                anchors: [...doc.querySelectorAll("[id]")].map(e => e.id),
+                links: [...doc.querySelectorAll("a[href]")].map(a => a.getAttribute("href")!),
+                signatures: code.map(e => e.textContent),
+                highlighted: code.every(e => e.querySelector("span[style]")),
+                sources: [...doc.querySelectorAll(".signature a")].map(a => a.getAttribute("href")),
+            };
+        }, html);
+        anchors.set(url, new Set(data.anchors));
+        for (const href of data.links) {
+            const target = new URL(href, url).href;
+            if (target.startsWith("https://guide.test/")) links.set(target, id);
+        }
+        assert(data.title?.includes(section.name), `Unexpected reference page: ${id}`);
+        assert(data.highlighted, `Missing highlighting in ${id}`);
+        const expected = section.declaration ? [section.declaration, ...section.members] : section.members;
+        assert.deepEqual(data.signatures.sort(), expected.map(e => e.sig).sort(), `Signatures changed in ${id}`);
+        assert.deepEqual(data.sources.sort(), expected.map(e => `https://github.com/anomalyco/blood/blob/${tag}/${e.file}`).sort());
+        signatures += expected.length;
+    }
     for (const id of [...pages, "THIRD-PARTY-NOTICES", "index", "print"]) {
         const url = base + id + ".html";
         await page.setViewportSize({ width: 1440, height: 844 });
@@ -66,21 +106,18 @@ try {
             if (href.startsWith("https://guide.test/")) links.set(href, id);
         }
 
+        if (id === "api/index") {
+            const index: string[][] = await page.evaluate("symbols");
+            const names = new Set(index.map(([name]) => name));
+            assert(entries.every(entry => names.has(entry.name)), "Missing API search entries");
+            for (const [name, path] of index) links.set(base + "api/" + path, name);
+        }
         const code = main.locator("pre code.language-blood");
         if (chapters.includes(id)) {
             const md = await Bun.file(`generated/${id}.md`).text();
             const expected = [...md.matchAll(/^(?:`{3,}|~{3,})blood *\n([\s\S]*?)^(?:`{3,}|~{3,}) *$/gm)].map(m => m[1]);
             assert.deepEqual(await code.allTextContents(), expected, `Code changed in ${id}`);
             examples += expected.length;
-        } else if (references.has(id)) {
-            const root = references.get(id)!;
-            assert((await main.locator("h1").innerText()).includes(root), `Unexpected reference page: ${id}`);
-            const expected = entries.filter(entry => belongsTo(entry.name, root));
-            assert.deepEqual((await code.allTextContents()).sort(), expected.map(e => e.sig).sort(), `Signatures changed in ${id}`);
-            const sources = main.locator(".signature a");
-            const urls = await sources.evaluateAll(nodes => nodes.map(a => (a as HTMLAnchorElement).href));
-            assert.deepEqual(urls.sort(), expected.map(e => `https://github.com/anomalyco/blood/blob/${tag}/${e.file}`).sort());
-            signatures += expected.length;
         }
         const highlighted = await code.evaluateAll(nodes => nodes.every(node => node.querySelector("span[style]")));
         assert(highlighted, `Missing highlighting in ${id}`);
