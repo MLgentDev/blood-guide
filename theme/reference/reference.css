@@ -133,3 +133,12 @@ article .symbol-heading { margin: 0 0 .6em; }
     .copy-actions button { padding: .9rem .5rem; }
 }
 @media print { .copy-actions, .copy-status { display: none; } }
+
+.api-member { padding-block: 1em; border-bottom: 1px solid var(--table-border-color); }
+.api-member .symbol-heading { margin: 0; }
+.api-member :is(h3, h5) { margin: 0; font-size: 1em; overflow-wrap: anywhere; }
+.api-member:target .symbol-heading a { text-decoration: underline; text-underline-offset: .25em; }
+.api-member > :last-child { margin-bottom: 0; }
+.member-list { padding-left: 1em; border-left: 3px solid var(--table-border-color); }
+.member-list h4 { margin: 1.5em 0 0; }
+.member-list .api-member:last-child { border-bottom: 0; padding-bottom: 0; }

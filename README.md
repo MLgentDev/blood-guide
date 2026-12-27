@@ -74,6 +74,11 @@ own pages. Groups follow the compiler's declaration kinds. As described in
 `blood guide language`, a function `T.f` with a first parameter of type `T`
 is listed as a method.
 
+Enum variants and service operations appear under their owner and in search.
+The generator uses the names, variant payloads and comments supplied by
+`blood show` in `member_docs`. Struct fields are excluded because this list
+can include private fields.
+
 Type references in signatures and symbol references in comments link to the
 generated API pages. The first build downloads the matching GitHub release
 source archive and caches the standard library in `.cache/blood/<version>/std.json`.

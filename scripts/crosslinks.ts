@@ -1,4 +1,4 @@
-import type { Entry, Section } from "./reference";
+import { shortName, type Entry, type Section } from "./reference";
 import type { CodeLink } from "./shiki";
 
 const types = new Set(["struct", "enum", "refined", "trait", "service", "layer", "bundle"]);
@@ -7,18 +7,27 @@ const identifier = /\b[A-Za-z_]\w*(?:\.\w+)*/g;
 export function crosslinks(sections: Map<string, Section>) {
     const paths = new Map<string, string>();
     const typeNames = new Set<string>();
-    for (const section of sections.values()) {
-        paths.set(section.name, section.path);
-        if (section.declaration) typeNames.add(section.name);
-        for (const member of section.members) {
-            paths.set(member.name, section.path + "#" + member.name.slice(section.name.length + 1));
-            if (types.has(member.kind)) typeNames.add(member.name);
+    function register(name: string, path: string) {
+        if (paths.has(name)) throw new Error(`Duplicate API symbol: ${name}`);
+        paths.set(name, path);
+    }
+    function registerEntry(entry: Entry, path: string) {
+        register(entry.name, path);
+        if (types.has(entry.kind)) typeNames.add(entry.name);
+        for (const member of entry.members) {
+            const separator = path.includes("#") ? "." : "#";
+            register(member.name, path + separator + shortName(member.name));
         }
+    }
+    for (const section of sections.values()) {
+        if (section.declaration) registerEntry(section.declaration, section.path);
+        else register(section.name, section.path);
+        for (const entry of section.members) registerEntry(entry, section.path + "#" + shortName(entry.name));
     }
 
     // Prefer exact names, then enclosing namespaces and the standard prelude.
     // Avoid a global short-name lookup: e.g. several modules define Options.
-    function resolve(entry: Entry, word: string, typeOnly: boolean) {
+    function resolve(entry: Pick<Entry, "name">, word: string, typeOnly: boolean) {
         const parts = entry.name.split(".");
         parts.pop();
         const candidates = [word];
@@ -32,7 +41,7 @@ export function crosslinks(sections: Map<string, Section>) {
         return { title: name, href: "../" + paths.get(name) };
     }
 
-    function signature(entry: Entry) {
+    function signature(entry: Pick<Entry, "name" | "sig">) {
         const links: CodeLink[] = [];
         for (const match of entry.sig.matchAll(identifier)) {
             const word = match[0];
@@ -43,7 +52,7 @@ export function crosslinks(sections: Map<string, Section>) {
         return links;
     }
 
-    function documentation(entry: Entry) {
+    function documentation(entry: Pick<Entry, "name" | "doc">) {
         const html = Bun.markdown.html(entry.doc, { noHtmlBlocks: true, noHtmlSpans: true });
         return html.replace(/<a\b[^>]*>.*?<\/a>|<pre>.*?<\/pre>|<code>(.*?)<\/code>|\[\[([\w.]+)\]\]/gs,
             (original, code, wiki) => {

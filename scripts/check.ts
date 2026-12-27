@@ -11,6 +11,7 @@ const chapters: string[] = topics.map((topic: { id: string }) => topic.id);
 assert(chapters.length > 0, "Blood returned no topics");
 const entries = await extract();
 const sections = catalog(entries);
+const members = entries.flatMap(e => e.members);
 const lines = await sourceLines(entries, tag.slice(1));
 assert(lines.has("std.Vec.push"), "Missing tagged source for std.Vec.push");
 const references = new Map([...sections.values()].map(s => ["api/" + s.path.slice(0, -5), s]));
@@ -80,6 +81,11 @@ try {
                 title: doc.querySelector("main h1")?.textContent,
                 anchors: [...doc.querySelectorAll("[id]")].map(e => e.id),
                 links: [...doc.querySelectorAll("a[href]")].map(a => a.getAttribute("href")!),
+                members: [...doc.querySelectorAll(".api-member")].map(el => ({
+                    name: doc.body.dataset.section + "." + el.id,
+                    payload: el.querySelector("pre code.language-blood")?.textContent ?? "",
+                    documented: !!el.querySelector("p, ul, ol, blockquote"),
+                })),
                 signatures: code.map(e => e.textContent),
                 highlighted: code.every(e => e.querySelector("span[style]")),
                 sources: [...doc.querySelectorAll(".signature > a")].map(a => a.getAttribute("href")),
@@ -93,6 +99,11 @@ try {
         assert(data.title?.includes(section.name), `Unexpected reference page: ${id}`);
         assert(data.highlighted, `Missing highlighting in ${id}`);
         const expected = section.declaration ? [section.declaration, ...section.members] : section.members;
+        const expectedMembers = expected.flatMap(entry => entry.members.map(m => ({
+            name: m.name, payload: m.ty ?? "", documented: !!m.doc.trim(),
+        })));
+        assert.deepEqual(new Set(data.members), new Set(expectedMembers), `Member data changed in ${id}`);
+        assert.equal(data.anchors.length, anchors.get(url)!.size, `Duplicate IDs in ${id}`);
         assert.deepEqual(data.signatures.sort(), expected.map(e => e.sig).sort(), `Signatures changed in ${id}`);
         assert.deepEqual(data.sources.sort(), expected.map(e => {
             const line = lines.get(e.name);
@@ -115,6 +126,8 @@ try {
         if (id === "api/index") {
             const index: string[][] = await page.evaluate("symbols");
             const names = new Set(index.map(([name]) => name));
+            assert(members.every(m => names.has(m.name)), "Missing member search entries");
+            assert(entries.every(e => !e.members.length || e.kind === "enum" || e.kind === "service"), "Unexpected member owner");
             assert(entries.every(entry => names.has(entry.name)), "Missing API search entries");
             for (const [name, path] of index) links.set(base + "api/" + path, name);
         }
@@ -222,6 +235,16 @@ try {
     await checkCopy("main > .symbol-heading", "link", base + "api/std/vec.html");
     const receiver = page.locator('#push code a[title="std.Vec"]');
     assert.equal(await receiver.textContent(), "std.Vec");
+    await apiSearch.fill("AeadError.InputTooLong");
+    assert.equal(await options.first().locator("small").textContent(), "Variant");
+    await apiSearch.press("Enter");
+    await page.waitForURL(base + "api/std/crypto.html#AeadError.InputTooLong");
+    await checkCopy('[id="AeadError.InputTooLong"]', "name", "std.crypto.AeadError.InputTooLong");
+    await apiSearch.fill("std.sys.Fs.native_fd");
+    assert.equal(await options.first().locator("small").textContent(), "Operation");
+    await apiSearch.press("Enter");
+    await page.waitForURL(base + "api/std/sys.fs.html#native_fd");
+    await checkCopy("#native_fd", "link", base + "api/std/sys.fs.html#native_fd");
     await page.goto(base + "api/std/map.html");
     await page.locator('main p a[title="std.Map.remove"]').first().click();
     await page.waitForURL(base + "api/std/map.html#remove");
@@ -293,7 +316,7 @@ try {
     await checkCopy("main > .symbol-heading", "name", "std.Vec");
     await checkCopy("#push", "link", vec + "#push");
     assert.deepEqual(errors, []);
-    console.log(`Checked ${chapters.length} chapters, ${examples} examples, ${signatures} API signatures, ${lines.size} source locations, ${links.size} internal links and search.`);
+    console.log(`Checked ${chapters.length} chapters, ${examples} examples, ${signatures} API signatures, ${members.length} members, ${lines.size} source locations, ${links.size} internal links and search.`);
 } finally {
     await browser.close();
 }

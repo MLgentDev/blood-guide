@@ -3,7 +3,24 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 type SymbolInfo = { name: string; visibility: string; file: string; kind: string };
-export type Entry = { name: string; kind: string; sig: string; file: string; doc: string };
+type MemberDoc = { name: string; doc: string; ty?: string };
+export type Member = MemberDoc & { kind: "variant" | "operation" };
+export type Entry = { name: string; kind: string; sig: string; file: string; doc: string; members: Member[] };
+type Shown = Omit<Entry, "kind" | "members"> & { member_docs: MemberDoc[] };
+
+// Struct member_docs can include private fields. Only expose the two kinds
+// whose members we can present directly from the compiler's public API.
+function publicMembers(entry: Shown, kind: string): Member[] {
+    if (kind !== "enum" && kind !== "service") return [];
+    return entry.member_docs.map(member => {
+        if (!/^\w+$/.test(member.name)) throw new Error(`Invalid member of ${entry.name}: ${member.name}`);
+        return {
+            ...member,
+            name: entry.name + "." + member.name,
+            kind: kind === "enum" ? "variant" : "operation",
+        };
+    });
+}
 
 // Both commands read the installed standard library. 'show' needs a package
 // containing a source file, even when looking up only standard library symbols.
@@ -24,12 +41,13 @@ export async function extract(): Promise<Entry[]> {
         for (let i = 0; i < names.length; i += 500) {
             const batch = names.slice(i, i + 500);
             const result = await Bun.$`blood show --json --sig --docs ${batch}`.cwd(dir).json();
-            const items: Entry[] = result.items ?? [result];
+            const items: Shown[] = result.items ?? [result];
             const byName = new Map(items.map(item => [item.name, item]));
             for (const name of batch) {
                 const entry = byName.get(name);
                 if (!entry?.sig || !entry.file?.startsWith("std/")) throw new Error(`Incomplete Blood entry: ${name}`);
-                entries.push({ ...entry, kind: kinds.get(name)! });
+                const kind = kinds.get(name)!;
+                entries.push({ ...entry, kind, members: publicMembers(entry, kind) });
             }
         }
         return entries;

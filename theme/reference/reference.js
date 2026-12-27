@@ -149,7 +149,7 @@ for (const group of menu.querySelectorAll("details[data-group]")) {
 }
 
 const sidebar = menu.parentElement;
-const headings = [...document.querySelectorAll("main h2[id], main article[id]")];
+const headings = [...document.querySelectorAll("main h2[id], main article[id], main > .api-member[id]")];
 let current;
 function revealCurrent() {
     if (!current || !menu.open) return;
@@ -160,7 +160,7 @@ function revealCurrent() {
     }
 }
 function markLocation(id, explicit = false) {
-    const next = targets.get(id);
+    const next = targets.get(id?.split(".")[0]);
     if (!explicit && current === next) return;
     const previousGroup = current?.closest("details");
     current?.removeAttribute("aria-current");
@@ -229,7 +229,7 @@ if (section) {
     document.querySelector("main").addEventListener("click", async event => {
         const button = event.target.closest(".copy-actions button");
         if (!button) return;
-        const id = button.closest("article")?.id;
+        const id = button.closest(".api-member, article")?.id;
         const url = new URL(location.href);
         url.search = "";
         url.hash = "";

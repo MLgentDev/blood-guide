@@ -1,7 +1,7 @@
 import { crosslinks } from "./crosslinks";
 import { sourceLines } from "./source";
 import { join } from "node:path";
-import { extract, catalog, category, shortName, type Entry, type Section } from "./reference";
+import { extract, catalog, category, shortName, type Entry, type Member, type Section } from "./reference";
 import { bloodHighlighter } from "./shiki";
 
 const [, , stage, version] = Bun.argv;
@@ -14,6 +14,7 @@ const sections = catalog(entries);
 const links = crosslinks(sections);
 const lines = await sourceLines(entries, version);
 const kinds = new Map([
+    ["variant", ["Variant", "Variants"]], ["operation", ["Operation", "Operations"]],
     ["module", ["Module", "Modules"]], ["struct", ["Struct", "Structs"]],
     ["enum", ["Enum", "Enums"]], ["refined", ["Refined type", "Refined types"]],
     ["trait", ["Trait", "Traits"]], ["service", ["Service", "Services"]],
@@ -23,13 +24,32 @@ const kinds = new Map([
 ]);
 
 function groupEntries(section: Section) {
-    const groups = new Map<string, (Entry | Section)[]>([...kinds.keys()].map(kind => [kind, []]));
+    const groups = new Map<string, (Entry | Section | Member)[]>([...kinds.keys()].map(kind => [kind, []]));
+    for (const member of section.declaration?.members ?? []) groups.get(member.kind)!.push(member);
     for (const item of [...section.children, ...section.members]) {
         const kind = "path" in item ? item.declaration?.kind ?? "module" : category(item, section.name);
         if (!groups.has(kind)) groups.set(kind, []);
         groups.get(kind)!.push(item);
     }
     return [...groups].filter(([, items]) => items.length);
+}
+
+function memberDetails(member: Member, id: string, nested: boolean) {
+    const tag = nested ? "h5" : "h3";
+    const payload = member.ty ? highlighter.render(member.ty, links.signature({ name: member.name, sig: member.ty })) : "";
+    return `<section class="api-member" id="${escape(id)}">
+        <div class="symbol-heading"><${tag}><a href="#${escape(id)}">${escape(shortName(member.name))}</a></${tag}></div>
+        ${payload ? `<pre><code class="language-blood">${payload}</code></pre>` : ""}
+        ${links.documentation(member)}
+    </section>`;
+}
+
+function nestedMembers(entry: Entry) {
+    if (!entry.members.length) return "";
+    const label = kinds.get(entry.members[0].kind)![1];
+    const items = entry.members.map(member =>
+        memberDetails(member, shortName(entry.name) + "." + shortName(member.name), true));
+    return `<div class="member-list"><h4>${label} <small>${items.length}</small></h4>${items.join("")}</div>`;
 }
 
 function declaration(entry: Entry) {
@@ -42,7 +62,7 @@ function declaration(entry: Entry) {
 }
 
 function row(section: Section, link: string) {
-    const count = section.children.length + section.members.length;
+    const count = section.children.length + section.members.length + (section.declaration?.members.length ?? 0);
     return `<div class="row">${link}<span>${count} member${count === 1 ? "" : "s"}</span></div>`;
 }
 
@@ -79,8 +99,10 @@ function sectionPage(section: Section) {
             itemsNav += `<li class="chapter-item">${link}</li>`;
             if ("path" in entry) {
                 body += row(entry, link);
+            } else if (!("sig" in entry)) {
+                body += memberDetails(entry, name, false);
             } else {
-                body += `<article id="${name}"><div class="symbol-heading"><h3>${link}</h3></div>${declaration(entry)}</article>`;
+                body += `<article id="${name}"><div class="symbol-heading"><h3>${link}</h3></div>${declaration(entry)}${nestedMembers(entry)}</article>`;
             }
         }
         nav += sidebarGroup(key, label, items.length, itemsNav);
@@ -163,6 +185,9 @@ async function writePage(section?: Section) {
 const search: string[][] = [];
 function addSymbol(name: string, kind: string) {
     search.push([name, links.paths.get(name)!, kinds.get(kind)?.[0] ?? kind]);
+}
+for (const entry of entries) {
+    for (const member of entry.members) addSymbol(member.name, member.kind);
 }
 await writePage();
 for (const section of sections.values()) {
